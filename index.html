@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#101616"><title>Северный контур · 3D-модель</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101616;color:#eff4ef;font:16px system-ui,sans-serif}main,header{max-width:1440px;margin:auto;padding-inline:clamp(16px,4vw,60px)}header{display:flex;justify-content:space-between;align-items:center;height:76px;border-bottom:1px solid #293333}.brand{font-weight:760;letter-spacing:.13em}.brand b{color:#c5f47c;margin-right:10px}.muted{color:#a7b6af}.mono{font:13px ui-monospace,monospace;letter-spacing:.08em}h1{font-size:clamp(38px,6.6vw,94px);line-height:1;letter-spacing:-.07em;margin:10px 0 16px}main{padding-top:36px;padding-bottom:32px}.tag{color:#c5f47c}.intro{margin:0 0 28px}.layout{display:grid;grid-template-columns:minmax(0,1fr) 310px;gap:14px}.scene,aside,.summary{border:1px solid #30403c;border-radius:12px;background:#151e1d}.scene{position:relative;overflow:hidden;height:clamp(440px,56vw,650px);background:radial-gradient(ellipse at 50% 42%,#203330,#101817 74%)}canvas{display:block;width:100%;height:100%;touch-action:none;cursor:grab}canvas:active{cursor:grabbing}.sceneHead,.legend,.controls{position:absolute;display:flex;gap:8px}.sceneHead{top:18px;left:18px;align-items:center;pointer-events:none}.sceneHead span{background:#1b2926;border:1px solid #3c5049;border-radius:4px;padding:5px 7px}.controls{top:16px;right:16px}button{font:inherit;color:inherit;background:#1a2724;border:1px solid #3b4e47;border-radius:7px;cursor:pointer;padding:7px 10px}button:hover,button:focus-visible{border-color:#c5f47c}button[aria-pressed=true]{border-color:#c5f47c;color:#c5f47c}.legend{bottom:16px;left:18px;flex-wrap:wrap;font-size:13px;color:#c1cdc5;pointer-events:none}.legend i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px}.legend span{background:#14201eee;padding:5px 7px;border-radius:4px}aside{padding:20px;display:flex;flex-direction:column}h2{font-size:36px;letter-spacing:-.055em;margin:8px 0 2px}.state{margin:0 0 16px;color:#c5f47c}.metric{border-top:1px solid #30403c;padding:12px 0}.metric small{display:block;color:#a7b6af;font-size:14px;margin-bottom:3px}.metric strong{font-size:25px}.metric em{font-size:13px;color:#b8c5bd;font-style:normal}.wells{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:8px}.hint{font-size:13px;margin:12px 0 0}.chart{margin:6px 0 10px;height:72px;width:100%;background:#10201a;border-radius:6px}.summary{display:flex;flex-wrap:wrap;gap:12px 32px;margin-top:14px;padding:16px 20px}.summary b{color:#c5f47c;margin-right:6px}@media(max-width:850px){.layout{grid-template-columns:1fr}.scene{height:480px}}@media(max-width:480px){.scene{height:410px}.sceneHead{top:14px;left:10px}.controls{top:12px;right:10px;gap:4px}.controls button{padding:6px}.brand{font-size:12px}.legend{left:10px}}
+</style></head>
+<body><header><div class="brand"><b>◈</b>СЕВЕРНЫЙ КОНТУР</div><div class="mono muted">УЧЕБНАЯ МОДЕЛЬ</div></header>
+<main><div class="tag mono">ГАЗОВОЕ МЕСТОРОЖДЕНИЕ</div><h1>Северный контур</h1><p class="intro muted">Поверни модель и выбери скважину, чтобы посмотреть её показатели.</p>
+<div class="layout"><section class="scene" aria-label="Интерактивная модель месторождения"><canvas id="model" aria-label="3D-разрез с траекториями скважин"></canvas>
+<div class="sceneHead mono"><span class="tag">3D</span> Геологический разрез</div>
+<div class="controls"><button id="minus" aria-label="Уменьшить">−</button><button id="plus" aria-label="Увеличить">+</button><button id="reset">Сброс</button></div>
+<div class="legend"><span><i style="background:#83b8a5"></i>Поверхность</span><span><i style="background:#dcab68"></i>Коллектор</span><span><i style="background:#cbff83"></i>Скважина</span></div></section>
+<aside><div class="mono muted">ПАСПОРТ СКВАЖИНЫ</div><div id="details" aria-live="polite"></div><canvas class="chart" id="chart" role="img"></canvas><div class="mono muted">СКВАЖИНЫ</div><div class="wells" id="wells"></div><p class="hint muted">Мышь или свайп — вращение · + / − — масштаб</p></aside></div>
+<div class="summary"><span><b>6</b> скважин</span><span><b>4</b> в добыче</span><span><b id="total"></b> тыс. м³/сут суммарно</span><span class="muted">Условные пласт и показатели</span></div></main>
+<script>
+const wells=[
+ {id:'СК-01',x:-2.8,z:-1.6,q:380,p:21.4,d:2860,kind:'Горизонтальная',status:'В добыче'},
+ {id:'СК-02',x:-.4,z:-2.0,q:315,p:20.8,d:2940,kind:'Наклонная',status:'В добыче'},
+ {id:'СК-03',x:2.4,z:-1.55,q:420,p:22.3,d:3100,kind:'Горизонтальная',status:'В добыче'},
+ {id:'СК-04',x:-2.2,z:1.55,q:290,p:19.8,d:2810,kind:'Вертикальная',status:'В добыче'},
+ {id:'СК-05',x:.55,z:1.15,q:0,p:22.7,d:3030,kind:'Наклонная',status:'Остановлена'},
+ {id:'СК-06',x:2.55,z:1.95,q:0,p:21.9,d:2880,kind:'Вертикальная',status:'Наблюдательная'}
+];
+const model=document.querySelector('#model'),ctx=model.getContext('2d'),chart=document.querySelector('#chart');
+const details=document.querySelector('#details'), buttons=document.querySelector('#wells');
+const nf=new Intl.NumberFormat('ru-RU'); let selected=0, angle=-.64, tilt=.62, zoom=1, markers=[], drag;
+const terrain=(x,z)=>.16*Math.sin(x*1.5+z*.8)+.19*Math.cos(z*1.25-x*.4)+.29*Math.sin(x*.65-z*.62);
+const bounds=[0,-.52,-1.03,-1.6,-1.94,-2.62];
+const rocks=['#394e49','#475a54','#52615c','#b78e58','#384646'];
+function render(){
+ const w=model.clientWidth,h=model.clientHeight,dpr=Math.min(devicePixelRatio,2);
+ if(!w||!h)return;
+ model.width=w*dpr;model.height=h*dpr;ctx.scale(dpr,dpr);
+ const scale=Math.min(w/14,h/8.4)*zoom, c=Math.cos(angle),s=Math.sin(angle),ct=Math.cos(tilt),st=Math.sin(tilt);
+ function project([x,y,z]){
+  const u=x*c-z*s,v=x*s+z*c;
+  return [w/2+u*scale,h*.47-(y+.95)*ct*scale+v*st*scale,v*ct+(y+.95)*st];
+ }
+ function face(points,fill,stroke){
+  ctx.beginPath();points.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));ctx.closePath();
+  ctx.fillStyle=fill;ctx.fill();if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=.65;ctx.stroke();}
+ }
+ function path(points,color,width){
+  ctx.beginPath();points.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));
+  ctx.strokeStyle=color;ctx.lineWidth=width;ctx.lineJoin='round';ctx.lineCap='round';ctx.stroke();
+ }
+ const ax=4.65,az=3.35;
+ for(let i=-9;i<=9;i++){
+  path([project([i,-2.72,-9]), project([i,-2.72,9])],'#33474170',1);
+  path([project([-9,-2.72,i]), project([9,-2.72,i])],'#33474170',1);
+ }
+ const faces=[];
+ function add(raw,fill,stroke){
+  const pts=raw.map(project);faces.push({pts,fill,stroke,depth:pts.reduce((a,p)=>a+p[2],0)/pts.length});
+ }
+ const edges=[[[ -ax,-az],[ax,-az],s<0],[[ax,-az],[ax,az],s>0],[[ax,az],[-ax,az],c>0],[[-ax,az],[-ax,-az],s<0]];
+ // Which walls face the camera depends on their outward normal in view space.
+ edges[0][2]=c<0;
+ for(const [a,b,visible] of edges){
+  if(!visible)continue;
+  for(let i=0;i<34;i++){
+   const point=(j,k)=>{const f=j/34,x=a[0]+(b[0]-a[0])*f,z=a[1]+(b[1]-a[1])*f;return[x,bounds[k]+terrain(x,z)*(1-k*.10),z]};
+   for(let k=0;k<rocks.length;k++)add([point(i,k),point(i+1,k),point(i+1,k+1),point(i,k+1)],rocks[k],'#111a192e');
+  }
+ }
+ const nx=50,nz=36;
+ const vertex=(i,j)=>{const x=-ax+i*2*ax/nx,z=-az+j*2*az/nz;return[x,terrain(x,z),z]};
+ for(let i=0;i<nx;i++)for(let j=0;j<nz;j++){
+  const a=vertex(i,j),b=vertex(i+1,j),c=vertex(i+1,j+1),d=vertex(i,j+1);
+  const tone=Math.round(50+31*(a[1]+.65)+22*(a[1]-b[1])+6*Math.sin(i*3+j*5));
+  add([a,b,c,d],`rgb(${tone-18} ${tone+18} ${tone+6})`,'#8dc1aa24');
+ }
+ faces.sort((a,b)=>a.depth-b.depth).forEach(f=>face(f.pts,f.fill,f.stroke));
+ const well=wells[selected];
+ const start=[well.x,terrain(well.x,well.z),well.z],y=-1.67-(well.d-2800)/1700;
+ const route=[start,[well.x,-.82,well.z]];
+ if(well.kind==='Горизонтальная')route.push([well.x+.18,y+.3,well.z+.1],[well.x+.56,y,well.z+.19],[well.x+1.58,y,well.z+.33]);
+ else route.push([well.x+(well.kind==='Наклонная'?.72:0),y,well.z]);
+ ctx.shadowBlur=15;ctx.shadowColor='#bafa68';path(route.map(project),'#cdff84',2.4);ctx.shadowBlur=0;
+ markers=wells.map((well,i)=>{
+  const [x,y,depth]=project([well.x,terrain(well.x,well.z)+.16,well.z]);
+  return{x,y,depth,i,well};
+ }).sort((a,b)=>a.depth-b.depth);
+ for(const {x,y,i,well} of markers){
+  const active=i===selected, color=active?'#ceff84':well.q?'#a4d5c3':'#a7afad';
+  ctx.beginPath();ctx.arc(x,y,active?8:5,0,Math.PI*2);ctx.fillStyle=color;ctx.fill();ctx.strokeStyle='#12211b';ctx.lineWidth=2;ctx.stroke();
+  ctx.font='600 12px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';
+  ctx.fillStyle=active?'#c5f47c':'#15231f';ctx.fillRect(x-23,y-29,46,16);ctx.fillStyle=active?'#172319':'#edf8f2';ctx.fillText(well.id,x,y-21);
+ }
+}
+function drawChart(well){
+ const context=chart.getContext('2d'),width=chart.clientWidth,height=chart.clientHeight;
+ chart.width=width*2;chart.height=height*2;context.scale(2,2);
+ context.font='12px system-ui';context.fillStyle='#b8c5bd';context.fillText('Дебит за 7 дней',9,16);
+ const trend=[.95,.94,1.02,.985,1.025,.97,1].map(r=>Math.round(r*well.q));
+ chart.setAttribute('aria-label','Дебит за 7 дней, тыс. м³/сут: '+trend.join(', '));
+ context.beginPath();
+ trend.forEach((v,i)=>{const x=9+i*(width-18)/6,y=well.q?49-(v/well.q-.95)*175:55;i?context.lineTo(x,y):context.moveTo(x,y)});
+ context.strokeStyle='#c5f47c';context.lineWidth=2;context.stroke();
+}
+function select(index){
+ selected=index;const well=wells[index];
+ details.innerHTML=`<h2>${well.id}</h2><p class="state">${well.status} · ${well.kind}</p>
+ <div class="metric"><small>Дебит газа</small><strong>${nf.format(well.q)}</strong> <em>тыс. м³/сут</em></div>
+ <div class="metric"><small>Забойное давление</small><strong>${nf.format(well.p)}</strong> <em>МПа</em></div>
+ <div class="metric"><small>Глубина по стволу</small><strong>${nf.format(well.d)}</strong> <em>м</em></div>`;
+ [...buttons.children].forEach((button,i)=>button.setAttribute('aria-pressed',i===index));
+ drawChart(well);render();
+}
+for(const [i,well] of wells.entries()){
+ const button=document.createElement('button');button.textContent=well.id;button.onclick=()=>select(i);buttons.append(button);
+}
+document.querySelector('#total').textContent=nf.format(wells.reduce((sum,w)=>sum+w.q,0));
+function scaleBy(multiplier){zoom=Math.max(.65,Math.min(1.7,zoom*multiplier));render();}
+document.querySelector('#plus').onclick=()=>scaleBy(1.15);
+document.querySelector('#minus').onclick=()=>scaleBy(1/1.15);
+document.querySelector('#reset').onclick=()=>{angle=-.64;tilt=.62;zoom=1;render()};
+model.addEventListener('pointerdown',e=>{if(drag||e.button!==0)return;drag={id:e.pointerId,x:e.clientX,y:e.clientY,a:angle,t:tilt,moved:false};model.setPointerCapture(e.pointerId)});
+model.addEventListener('pointermove',e=>{
+ if(drag?.id!==e.pointerId)return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
+ if(Math.hypot(dx,dy)>4)drag.moved=true;
+ if(drag.moved){angle=drag.a+dx*.009;tilt=Math.max(.2,Math.min(1.21,drag.t+dy*.008));render()}
+});
+model.addEventListener('pointerup',e=>{
+ if(drag?.id!==e.pointerId)return;
+ if(!drag.moved){
+  const {left,top}=model.getBoundingClientRect(),x=e.clientX-left,y=e.clientY-top;
+  const marker=[...markers].reverse().find(p=>Math.abs(p.x-x)<23&&y-p.y>-30&&y-p.y<10);
+  if(marker)select(marker.i);
+ }
+ drag=null;
+});
+model.addEventListener('lostpointercapture',()=>{drag=null});
+window.addEventListener('resize',()=>{render();drawChart(wells[selected])});
+select(0);
+</script></body></html>
