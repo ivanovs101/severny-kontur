@@ -172,7 +172,7 @@ if(routeWell){
  stages.forEach(([icon,name,summary],i)=>{
   const button=document.createElement('button');
   button.innerHTML=`<span aria-hidden="true">${icon}</span><strong>${name}</strong><small>${summary}</small>`;
-  button.onclick=()=>{step=i;updateRoute()};
+  button.onclick=()=>{step=i;updateRoute();document.dispatchEvent(new CustomEvent('gas-stage',{detail:i}))};
   routeSteps.append(button);
  });
  function updateRoute(){
