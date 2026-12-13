@@ -4,16 +4,18 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Симулятор · Северный контур</title>
-<link rel="stylesheet" href="sim.css?v=4">
-<script defer src="solver.js?v=3"></script>
-<script defer src="sim.js?v=4"></script>
+<link rel="stylesheet" href="sim.css?v=5">
+<script defer src="solver.js?v=5"></script>
+<script defer src="sim.js?v=5"></script>
+<script defer src="workbook.js?v=5"></script>
 </head>
 <body>
 <header>
  <a class="brand" href="./" title="На главную"><span class="logo"><i></i><i></i><i></i></span>Северный контур</a>
- <div class="project"><small>Симулятор месторождения</small></div>
+ <div class="project"><small>Модель пласта</small></div>
  <div class="actions">
   <button id="info" aria-label="Как устроен расчёт" title="Как устроен расчёт" data-icon="info"></button>
+  <button id="excel" data-icon="table">Excel</button>
   <button id="save" data-icon="compare">Сравнить</button>
   <button id="results" data-icon="table">Сводка</button>
   <button id="export" data-icon="download" title="Скачать результаты в CSV">CSV</button>
@@ -26,6 +28,7 @@
   <nav id="sections" class="segments" aria-label="Параметры модели">
    <button data-tab="wells">Скважины</button><button data-tab="rock">Пласт</button><button data-tab="pvt">PVT</button><button data-tab="pipes">Сеть</button>
   </nav>
+  <button id="flood" data-tab="flood">Заводнение и контакты</button>
   <div id="editor"></div>
   <div class="reset-row"><button data-icon="reset" id="reset">Сбросить параметры</button></div>
  </aside>
@@ -34,7 +37,8 @@
   <div class="scene" id="scene">
    <canvas id="map" aria-label="Объёмная модель пласта. Выбор скважины и ячейки, вращение мышью"></canvas>
    <div class="top-tools">
-    <select id="layer" aria-label="Свойство пласта"><option value="p">Давление</option><option value="k">Проницаемость</option><option value="phi">Пористость</option><option value="drop">Снижение давления</option><option value="depth">Глубина кровли</option><option value="thickness">Эфф. толщина</option><option value="pv">Поровый объём</option><option value="kh">Проницаемость × h</option><option value="left">Остаток в ячейке</option><option value="gradient">Градиент давления</option></select>
+    <select id="layer" aria-label="Свойство пласта"><option value="p">Давление</option><option value="sw">Водонасыщенность</option><option value="sweep">Изменение Sw</option><option value="k">Проницаемость</option><option value="phi">Пористость</option><option value="drop">Снижение давления</option><option value="depth">Глубина кровли</option><option value="thickness">Эфф. толщина</option><option value="pv">Поровый объём</option><option value="kh">Проницаемость × h</option><option value="left">Остаток в ячейке</option><option value="gradient">Градиент давления</option></select>
+    <div id="levels" class="segments" aria-label="Расчётный слой"><button data-level="0">K1</button><button data-level="1">K2</button><button data-level="2">K3</button></div>
     <div id="views" class="segments"><button data-view="3d">3D</button><button data-view="2d">2D</button><button data-view="cut">Разрез</button><button data-view="net">Сеть</button></div>
    </div>
    <div id="slice" hidden><label>Ряд J <output id="rowNumber"></output><input type="range" min="1" max="24" value="7" id="rowCut"></label></div>
@@ -51,14 +55,16 @@
     <label><input id="mesh" type="checkbox" checked> Сетка</label>
     <label><input id="lines" type="checkbox" checked> Изолинии</label>
     <label><input id="names" type="checkbox" checked> Метки скважин</label>
+    <label><input id="front" type="checkbox" checked> Граница с водой</label>
     <label><input id="vectors" type="checkbox"> Направление притока</label>
     <label><input id="fixed" type="checkbox"> Шкала за весь период</label>
     <label>Рельеф <input type="range" min="0" max="160" value="100" id="relief"></label>
    </div>
    <div id="legend"></div>
+   <div id="pathbar" hidden></div>
    <div id="probe" hidden></div>
    <div class="scene-footer"><span id="hint"></span><span id="stamp"></span></div>
-   <div id="busy" hidden role="status">Идёт расчёт…</div>
+   <div id="busy" hidden role="status">Идёт расчёт… <button id="cancelJob" hidden>Отмена</button></div>
   </div>
   <section class="timeline">
    <div class="time-head">

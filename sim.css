@@ -81,3 +81,25 @@ aside{padding:16px 18px}.fluidbox{display:flex;flex-direction:column;gap:7px;mar
 
 #layers label[hidden]{display:none}
 @media(max-width:440px){.actions button{font-size:11px}.actions #export svg,.actions #save svg,.actions #results svg{display:none}#views button{padding-inline:4px}#layer{max-width:39%}.time-head strong{min-width:72px}#series{max-width:calc(100% - 130px)}}
+#flood{margin-top:7px;width:100%;font-size:13px;border:1px solid #c5e0ef;color:#116897;background:#f1f9ff}
+#flood[aria-pressed=true]{color:white;background:#116897}
+#levels{background:#12283aee;border:1px solid #ffffff25}
+#levels button{color:#c3d6e8}
+#levels button[aria-pressed=true]{background:#5ef0d2;color:#123543}
+#levels[hidden],#pathbar[hidden],#cancelJob[hidden]{display:none}
+.dot.inj{background:#018af3}.well b{min-width:36px}
+.routebutton{width:100%;justify-content:space-between;font-size:13px;background:#edf5ff;color:#185cc8;border-color:#cfe2ff}
+#pathbar{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:6px;max-width:95%;position:absolute;left:50%;bottom:32px;transform:translateX(-50%);width:max-content;padding:6px 9px;background:#11263def;border:1px solid #9bb9d44f;border-radius:12px;box-shadow:0 6px 16px #091a2c30}
+#pathbar button,#cancelJob{font-size:12px;min-height:28px;background:#26435e;color:white;border:1px solid #496883;padding:5px 8px}
+#pathbar button[data-op=apply]{background:#50ecd3;color:#0d2e40}
+#pathbar strong{font-size:12px;margin:0 4px}#pathbar button:disabled{opacity:.5}
+#busy{pointer-events:auto;white-space:nowrap}#cancelJob{margin-left:7px}
+body.editing #editor,body.editing #sections,body.editing #flood{opacity:.58}
+#xlsxFile{max-width:100%;padding-block:12px}
+#content .error{color:#a03928}
+#content .importHelp{font-size:13px;line-height:1.55}
+#content .scroll{max-height:49vh}
+#content button{margin:5px}
+#content h3{margin-top:15px}
+@media(min-width:851px) and (max-width:1140px){header .project{display:none}.actions button{padding-inline:7px}header{gap:5px}.top-tools{left:10px;right:10px}.top-tools .segments button{min-width:30px;padding:4px 6px}}
+@media(max-width:650px){.top-tools{flex-wrap:wrap;gap:5px}#levels{order:3}#levels button{padding:4px 8px}.actions{flex-wrap:wrap}.actions #excel svg{display:none}#pathbar{bottom:42px;width:85%}.scene-footer #hint{line-height:1.2}.actions button{min-height:29px}#pathbar button{font-size:11px}}
