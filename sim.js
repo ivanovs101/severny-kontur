@@ -1,5 +1,8 @@
 const $=id=>document.getElementById(id);
 const icons={
+ layers:'M2 7L12 2L22 7L12 12ZM2 12L12 17L22 12M2 17L12 22L22 17',
+ camera:'M3 7H7L9 4H15L17 7H21V20H3ZM16 13A4 4 0 1 1 8 13A4 4 0 1 1 16 13',
+ table:'M3 4H21V20H3ZM3 10H21M3 15H21M10 4V20',
  play:'M6 4L20 12 6 20Z',pause:'M8 5V19M16 5V19',plus:'M5 12H19M12 5V19',minus:'M5 12H19',
  info:'M12 22A10 10 0 1 1 12 2A10 10 0 1 1 12 22M12 11V17M12 7V7.3',
  compare:'M3 19V5H9V19ZM15 19V5H21V19Z',download:'M12 3V15M7 10L12 15 17 10M4 16V21H20V16',
@@ -13,15 +16,48 @@ for(const button of document.querySelectorAll('[data-icon]'))button.insertAdjace
 const fmt=(v,d=1)=>v.toLocaleString('ru-RU',{minimumFractionDigits:d,maximumFractionDigits:d});
 const nameOf=w=>'СК-'+String(w.id).padStart(2,'0');
 let model=example(),data,reference=null,selected=0,view='3d',tab='wells',month=36,action='',probe=null;
-let yaw=.53,tilt=.47,zoom=1,worker,playing,markers=[],cells=[],drag,job=0;
+let yaw=-.48,tilt=.55,zoom=1,worker,playing,markers=[],cells=[],drag,job=0;
+const cases=new Map();
+const fluidInfo=()=>fluids[model.fluid];
+const rateUnit=()=>fluidInfo().liquid?'м³/сут':'тыс. м³/сут';
+const cumUnit=()=>fluidInfo().liquid?'тыс. м³':'млн м³';
 const fields={
- pressure:['Нач. давление','МПа',12,45,.5],perm:['Проницаемость','мД',.5,20,.5],phi:['Пористость','%',10,30,1],
+ net:['Песчанистость','%',35,100,1],contrast:['Изменчивость толщины','%',0,100,5],
+ anis:['Анизотропия Ky/Kx','',.1,3,.1],seal:['Связь через границу','',0,1,.05],
+ molar:['Молярная масса','г/моль',16,38,.5],yieldKg:['Выход конденсата','г/м³',5,600,1],
+ density:['Плотность в линии','кг/м³',600,1250,1],volume:['Объёмный коэф. B','',.9,1.8,.01],
+ compress:['Общая сжимаемость','1/МПа',.0005,.008,.0001],
+ start:['Месяц запуска','',0,180,1],lift:['Напор насоса','МПа',0,25,.5],radius:['Радиус ствола','м',.06,.22,.01],
+ pressure:['Нач. давление','МПа',12,45,.5],perm:['Проницаемость','мД',.5,80,.5],phi:['Пористость','%',10,30,1],
  height:['Мощность','м',5,50,1],saturation:['Газонасыщенность','%',50,100,1],hetero:['Неоднородность','%',0,100,5],
  temp:['Температура','°C',20,120,1],z:['Коэффициент Z','',.7,1.2,.01],mu:['Вязкость','мПа·с',.01,.04,.001],years:['Прогноз','лет',1,15,1],
- inlet:['Давление УКПГ','МПа',2,14,.5],diameter:['Внутр. диаметр','мм',80,500,5],length:['Длина','км',.5,100,.1],
- friction:['Коэф. трения','',.008,.05,.001],rate:['Целевой дебит','тыс. м³/сут',10,1500,5],bhp:['Давление на забое','МПа',1,44,.5],
+ inlet:['Давление УКПГ','МПа',0.5,14,.5],diameter:['Внутр. диаметр','мм',80,500,5],length:['Длина','км',.5,100,.1],
+ friction:['Коэф. трения','',.008,.05,.001],rate:['Целевой дебит','тыс. м³/сут',1,2000,1],bhp:['Давление на забое','МПа',1,44,.5],
  skin:['Скин-фактор','',-3,20,.5],tubing:['Внутр. Ø НКТ','мм',40,160,1],pipe:['Наружный Ø','мм',60,350,1],wall:['Толщина стенки','мм',3,20,.5],
  depth:['Глубина','м',500,5000,10]
+};
+function adapt(){
+ const info=fluidInfo();
+ $('fluid').value=model.fluid;
+ fields.rate[1]=rateUnit();
+ fields.inlet[0]='Давление · '+info.station;
+ fields.saturation[0]='Насыщенность';
+ fields.mu=info.liquid?['Вязкость','мПа·с',.3,25,.01]:['Вязкость','мПа·с',.01,.05,.001];
+ fields.perm[3]=info.liquid?80:25;
+ const types={rate:'Дебит '+info.phase+', '+rateUnit(),avg:'Давление, МПа',cum:'Добыча, '+cumUnit(),recovery:'Извлечение, %',v:'Скорость, м/с',
+  node:'Давление в узле, МПа',well:'Дебит скважины, '+rateUnit(),bhp:'На забое, МПа',head:'Начало шлейфа, МПа',wellCum:'Добыча скважины, '+cumUnit()};
+ if(model.fluid==='rich')Object.assign(types,{cond:'Конденсат, т/сут',condCum:'Конденсат, тыс. т'});
+ const key=$('series').value;
+ $('series').replaceChildren(...Object.entries(types).map(([v,name])=>new Option(name,v)));
+ $('series').value=types[key]?key:'rate';
+}
+$('fluid').onchange=()=>{
+ const next=$('fluid').value;
+ cases.set(model.fluid,{model,reference,month,selected});
+ const previous=cases.get(next);
+ model=previous?.model||example(next);selected=previous?.selected??0;
+ month=previous?.month??36;reference=previous?.reference||null;
+ adapt();calculate();
 };
 function inputs(keys,well=false){
  const obj=well?model.wells[selected]:model;
@@ -38,27 +74,38 @@ function editor(){
  flags('sections','tab',tab);
  const well=model.wells[selected],cur=data.result[month],w=cur.wells[selected];
  let html='';
- if(tab==='rock'){
-  html='<h3>Свойства пласта</h3>'+inputs('pressure perm phi height saturation hetero')+
-  '<p class="note">Значения пористости и проницаемости задают базовый уровень. Неоднородность меняет их распределение.</p>'+
-  '<div class="group"><h3>Свойства газа</h3>'+inputs('temp z mu')+'</div><div class="group"><h3>Расчётная сетка</h3>'+
-  row('Ячеек','32 × 24 × 1')+row('Размер ячейки','140 × 140 м')+row('Газ в пласте, нач.',fmt(model.pressure*data.totalCap/1000,0)+' млн м³')+inputs('years')+'</div>';
+ if(tab==='pvt'){
+  const info=fluidInfo();
+  html='<h3>'+info.title+'</h3>'+inputs(info.liquid?'mu density volume compress':'temp z mu molar'+(model.fluid==='rich'?' yieldKg':''))+
+   '<p class="note">'+(info.liquid?'Однофазная фильтрация слабосжимаемой жидкости. B связывает пластовый объём со стандартным.':'Газ рассчитывается при постоянных Z и вязкости.')+'</p>'+
+   '<div class="group"><h3>На выбранную дату</h3>'+row('Давление',fmt(cur.avg,2)+' МПа')+
+   row('Извлечение',fmt(cur.recovery,2)+' %')+
+   row('В пласте',fmt(data.initial/1000-cur.cum,1)+' '+cumUnit())+
+   (info.liquid?row('Массовый расход',fmt(cur.rate*model.volume*model.density/1000)+' т/сут'):
+   row('Плотность газа',fmt(cur.avg*1e6*model.molar/(8314*model.z*(model.temp+273.15)))+' кг/м³'))+'</div>';
+  if(model.fluid==='rich')html+='<div class="group"><h3>Конденсат на поверхности</h3>'+row('За сутки',fmt(cur.cond,2)+' т')+row('Накоплено',fmt(cur.condCum,2)+' тыс. т')+'<p class="note">Выход постоянный. Выпадение конденсата в пласте не моделируется.</p></div>';
+  html+='<p class="note">Для каждого флюида открыт отдельный набор параметров. Можно переключаться между ними в течение сеанса.</p>';
+ }else if(tab==='rock'){
+  html='<h3>Свойства пласта</h3>'+inputs('pressure perm phi height net saturation hetero contrast anis seal')+
+  '<p class="note">Связь между столбцами I = 16 и 17 меняется от 0 (экран) до 1 (полная связь).</p>'+
+  '<div class="group"><h3>Расчётная сетка</h3>'+
+  row('Ячеек','32 × 24 × 1')+row('Размер ячейки','140 × 140 м')+row('Начальный объём',fmt(data.initial/1000,0)+' '+cumUnit())+inputs('years')+'</div>';
  }else{
   const list=model.wells.map((a,i)=>{
    const q=cur.wells[i].q;
-   return `<button class="well" data-well="${i}" aria-pressed="${i===selected}"><i class="dot ${q>0?'':'off'}"></i>${nameOf(a)}<span class="bar"><i style="width:${100*q/Math.max(1,...cur.wells.map(b=>b.q))}%"></i></span><b>${a.mode==='off'?'—':fmt(q,0)}</b></button>`;
+   return `<button class="well" data-well="${i}" aria-pressed="${i===selected}"><i class="dot ${q>0?'':'off'}"></i>${nameOf(a)}<span class="bar"><i style="width:${100*q/Math.max(1,...cur.wells.map(b=>b.q))}%"></i></span><b>${a.mode==='off'?'—':a.start>month?'план':fmt(q,0)}</b></button>`;
   }).join('');
   const picker='<label class="field">Шлейф<select id="choose">'+model.wells.map((a,i)=>'<option value="'+i+'" '+(selected===i?'selected':'')+'>'+nameOf(a)+'</option>').join('')+'</select></label>';
   if(tab==='wells'){
    html='<div class="row"><h3>Скважины · '+model.wells.length+'</h3><button data-action="add" '+(model.wells.length>=12?'disabled':'')+'>'+icon('plus')+'Добавить</button></div>'+
-   '<p class="sub">Дебит, тыс. м³/сут</p>'+list+'<div class="group"><div class="row"><h3>'+nameOf(well)+'</h3><small>I '+(well.x+1)+' · J '+(well.y+1)+'</small></div>'+
+   '<p class="sub">Дебит, '+rateUnit()+'</p>'+list+'<div class="group"><div class="row"><h3>'+nameOf(well)+'</h3><small>I '+(well.x+1)+' · J '+(well.y+1)+'</small></div>'+
    '<label class="field">Режим<select id="mode">'+[['rate','По дебиту'],['bhp','По давлению'],['off','Закрыта']].map(([key,title])=>'<option value="'+key+'" '+(key===well.mode?'selected':'')+'>'+title+'</option>').join('')+'</select></label>'+
-   inputs((well.mode==='off'?'':well.mode+' ')+'skin tubing depth',true)+
+   inputs((well.mode==='off'?'':well.mode+' ')+'start skin radius tubing depth'+(fluidInfo().liquid?' lift':''),true)+
    '<div class="row"><button data-action="move">Перенести</button><button data-action="delete" '+(model.wells.length===1?'disabled':'')+'>Удалить</button></div></div>'+
-   '<div class="group"><h3>На выбранную дату</h3>'+row('В ячейке',fmt(w.p,2)+' МПа')+row('На забое',fmt(w.bhp,2)+' МПа')+
+   '<div class="group"><h3>На выбранную дату</h3>'+row('Добыча',fmt(w.cum,2)+' '+cumUnit())+row('В ячейке',fmt(w.p,2)+' МПа')+row('На забое',fmt(w.bhp,2)+' МПа')+
    row('В начале шлейфа',w.q?fmt(w.head,2)+' МПа':'—')+(w.limited?'<p class="warn">Дебит ограничен противодавлением и потерями в трубах.</p>':'')+'</div>';
   }else{
-   html='<h3>УКПГ и общий коллектор</h3>'+inputs('inlet diameter length friction')+
+   html='<h3>'+fluidInfo().station+' и общий коллектор</h3>'+inputs('inlet diameter length friction')+
     row('Давление в узле',fmt(cur.node,2)+' МПа')+row('Скорость на выходе',fmt(cur.v,2)+' м/с')+
     '<div class="group"><h3>Линия от скважины</h3>'+picker+inputs('pipe wall length',true)+
     row('Внутренний Ø',fmt(well.pipe-2*well.wall,0)+' мм')+row('Потери в шлейфе',fmt(w.head-cur.node,3)+' МПа')+
@@ -69,13 +116,13 @@ function editor(){
 }
 function setMode(mode){
  action=mode;
- if(mode&&view==='net')view='2d';
+ if(mode&&(view==='net'||view==='cut'))view='2d';
  probe=null;
  draw();
 }
 function choose(i){
  selected=i;
- if(tab==='rock')tab='wells';
+ if(tab!=='pipes')tab='wells';
  action='';probe=null;refresh();
 }
 function dialog(title,body){
@@ -85,10 +132,10 @@ function dialog(title,body){
 $('close').onclick=()=>$('modal').close();
 $('info').onclick=()=>dialog('Как устроена модель',
  '<p>Задайте параметры слева. Для расстановки скважин нажмите «Добавить» и выберите ячейку. Время можно менять прямо на графике.</p>'+
- '<p>Синтетическая залежь размером 4,48 × 3,36 км. Один газонасыщенный слой с закрытым контуром. Форма кровли показана с вертикальным преувеличением. Сетка по толщине условная.</p>'+
- '<p>Баланс газа решается по ячейкам явным методом. Межблочный поток пропорционален разности квадратов давлений. Для притока принят радиальный профиль и радиус скважины 0,1 м. Вязкость и Z постоянны.</p>'+
- '<p>При расчёте сети учитываются трение, вес газа в НКТ и общее противодавление. Если заданный отбор недостижим, расчёт снижает дебит. Шлейфы горизонтальны, газ изотермический. Стандартные условия — 20 °C и 101,325 кПа.</p>'+
- '<p>Все настройки действуют с начала прогноза. Обводнение, конденсация и теплоперенос исключены. Модель предназначена для учебных экспериментов.</p>');
+ '<p>Синтетическая залежь размером 4,48 × 3,36 км. Один расчётный слой с закрытым контуром. Вертикальный масштаб преувеличен. Сечения показывают эффективную толщину и глубину кровли. Глубина скважины задаётся отдельно. Полосы на боковой грани служат для отображения рельефа.</p>'+
+ '<p>Баланс по ячейкам решается явным методом. Для газа поток зависит от разности квадратов давлений. Для воды и нефти используется разность давлений и линейная упругая ёмкость. Приток к скважинам радиальный. Вязкость и Z постоянны.</p>'+
+ '<p>При расчёте сети учитываются трение, вес флюида в НКТ и общее противодавление. Если заданный отбор недостижим, расчёт снижает дебит. Шлейфы горизонтальны, газ изотермический. Стандартные условия — 20 °C и 101,325 кПа.</p>'+
+ '<p>Месяц запуска задаётся от начала прогноза. У каждого флюида свои исходные условия. Для газоконденсатного режима задан постоянный выход на поверхности. Обводнение, конденсация и теплоперенос исключены. Модель предназначена для учебных экспериментов.</p>');
 $('sections').onclick=e=>{
  const b=e.target.closest('button');if(!b||!data)return;
  tab=b.dataset.tab;
@@ -137,20 +184,21 @@ $('editor').addEventListener('keydown',e=>{
 function calculate(){
  stop();action='';probe=null;
  const id=++job;
+ $('map').inert=true;
  if(worker)worker.terminate();
  $('busy').hidden=false;
  $('editor').inert=true;
- for(const key of ['sections','views','time','save','export','animate','run','layer','series','reset'])$(key).inert=true;
+ for(const key of ['fluid','results','sections','views','time','save','export','animate','run','layer','series','reset'])$(key).inert=true;
  function ready(value){
   if(id!==job)return;
-  data=value;
+  data=value;$('map').inert=false;
   $('busy').hidden=true;$('editor').inert=false;
-  for(const key of ['sections','views','time','save','export','animate','run','layer','series','reset'])$(key).inert=false;
+  for(const key of ['fluid','results','sections','views','time','save','export','animate','run','layer','series','reset'])$(key).inert=false;
   month=Math.min(month,data.result.length-1);$('time').max=data.result.length-1;refresh();
  }
  function fallback(){if(id===job)ready(solve(model))}
  try{
-  worker=new Worker('solver.js?v=1');
+  worker=new Worker('solver.js?v=3');
   worker.onmessage=e=>ready(e.data);
   worker.onerror=fallback;worker.postMessage(model);
  }catch{fallback()}
@@ -158,14 +206,20 @@ function calculate(){
 $('run').onclick=calculate;
 $('reset').onclick=()=>{
  dialog('Вернуть исходную модель?','<p>Настройки пласта, сети и скважин вернутся к демонстрационным значениям.</p><button class="primary" id="confirm">Сбросить</button>');
- $('confirm').onclick=()=>{model=example();month=36;selected=0;reference=null;$('modal').close();resetView();calculate()};
+ $('confirm').onclick=()=>{model=example(model.fluid);month=36;selected=0;reference=null;adapt();$('modal').close();resetView();calculate()};
 };
-const savedKey='kontur.base.v1';
+const savedKey=()=>model.fluid==='gas'?'kontur.base.v1':'kontur.base.'+model.fluid;
 function savedModel(){
  try{
-  const saved=JSON.parse(localStorage.getItem(savedKey));
+  const saved=JSON.parse(localStorage.getItem(savedKey()));
   if(!saved||!Array.isArray(saved.wells)||!saved.wells.length||saved.wells.length>12)return null;
+  const base=example(model.fluid);
+  if(!saved.fluid&&model.fluid==='gas'){
+   Object.assign(saved,{fluid:'gas',net:100,contrast:0,anis:1,seal:1,molar:18,yieldKg:105,density:840,volume:1.16,compress:.002});
+   for(const w of saved.wells)Object.assign(w,{radius:.1,lift:0,start:0});
+  }
   const valid=(source,template)=>Object.keys(template).every(key=>{
+   if(key==='fluid')return source.fluid===model.fluid;
    if(key==='wells')return true;
    if(key==='mode')return ['rate','bhp','off'].includes(source.mode);
    if(key==='id')return Number.isSafeInteger(source.id)&&source.id>0;
@@ -173,7 +227,7 @@ function savedModel(){
    const v=source[key],field=fields[key];
    return Number.isFinite(v)&&v>=field[2]&&v<=field[3]&&(key!=='years'||Number.isInteger(v));
   });
-  const base=example();
+
   if(!valid(saved,base)||!saved.wells.every(w=>valid(w,base.wells[0])))return null;
   if(new Set(saved.wells.map(w=>w.y*NX+w.x)).size!==saved.wells.length)return null;
   return saved;
@@ -185,7 +239,7 @@ $('save').onclick=()=>{
  $('pin').onclick=()=>{
   reference={model:structuredClone(model),data};
   $('modal').close();refresh();
-  try{localStorage.setItem(savedKey,JSON.stringify(model))}
+  try{localStorage.setItem(savedKey(),JSON.stringify(model))}
   catch{dialog('База сохранена до перезагрузки','<p>Браузер запретил постоянное хранение. Сравнение доступно на этой странице.</p>')}
  };
  if(reference||saved){
@@ -196,19 +250,29 @@ $('save').onclick=()=>{
  }
 };
 $('export').onclick=()=>{
- const rows=[['Месяц','Скважина','Дебит, тыс. м³/сут','Забой, МПа','Ячейка, МПа','Начало шлейфа, МПа','Скорость в шлейфе, м/с','Всего, тыс. м³/сут','Добыча, млн м³','Среднее давление, МПа','Узел, МПа','УКПГ, МПа','Скорость коллектора, м/с']];
- data.result.forEach((s,t)=>s.wells.forEach(w=>rows.push([t,nameOf(w),w.q,w.bhp,w.p,w.q?w.head:'',w.v,s.rate,s.cum,s.avg,s.node,model.inlet,s.v])));
+ const rows=[['Месяц','Скважина','Дебит, '+rateUnit(),'Забой, МПа','Ячейка, МПа','Начало шлейфа, МПа','Скорость в шлейфе, м/с','Всего, '+rateUnit(),'Добыча, '+cumUnit()+'','Среднее давление, МПа','Узел, МПа',fluidInfo().station+', МПа','Скорость коллектора, м/с','Флюид','Извлечение, %','Конденсат, т/сут']];
+ data.result.forEach((s,t)=>s.wells.forEach(w=>rows.push([t,nameOf(w),w.q,w.bhp,w.p,w.q?w.head:'',w.v,s.rate,s.cum,s.avg,s.node,model.inlet,s.v,fluidInfo().title,s.recovery,model.fluid==='rich'?s.cond:''])));
  const csv=rows.map(row=>row.map(x=>typeof x==='number'?String(+x.toFixed(5)).replace('.',','):x).join(';')).join('\r\n');
  const url=URL.createObjectURL(new Blob(['\uFEFF',csv],{type:'text/csv;charset=utf-8'}));
  const a=document.createElement('a');a.href=url;a.download='Kontur.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);
 };
 
-const palette=['#27348b','#255dd5','#178fea','#17bfdb','#29d2ac','#8adc72','#e3df53','#ffc04c','#fd8040','#e64a32'];
-function color(t,light=1){
- const n=Math.max(0,Math.min(.99999,t))*(palette.length-1),i=Math.floor(n);
- const a=parseInt(palette[i].slice(1),16),b=parseInt(palette[i+1].slice(1),16);
- return 'rgb('+[16,8,0].map(shift=>Math.round(light*((a>>shift&255)*(1-n+i)+(b>>shift&255)*(n-i)))).join(',')+')';
-}
+
+$('results').onclick=()=>{
+ const s=data.result[month],end=data.result.at(-1);
+ const rows=s.wells.map((w,i)=>{
+  const a=model.wells[i];
+  const status=a.mode==='off'?'Закрыта':month<a.start?'Ожидание':w.limited?'Ограничена':w.q>0?'Добыча':'Без притока';
+  return '<tr><td>'+nameOf(w)+'</td><td>'+status+'</td><td>'+fmt(w.q,2)+'</td><td>'+fmt(w.p,2)+'</td><td>'+fmt(w.bhp,2)+'</td><td>'+fmt(w.v,2)+'</td><td>'+fmt(w.cum,2)+'</td></tr>';
+ }).join('');
+ const error=Math.abs(s.cum*1000-(model.pressure-s.avg)*data.totalCap);
+ dialog('Сводка · '+fluidInfo().title,'<p>'+month+' мес. · Дебит в '+rateUnit()+', давление в МПа, скорость в м/с, добыча в '+cumUnit()+'.</p><div class="scroll"><table><thead><tr><th>Скважина</th><th>Состояние</th><th>Дебит</th><th>Ячейка</th><th>Забой</th><th>Шлейф</th><th>Добыча</th></tr></thead><tbody>'+rows+'</tbody></table></div>'+
+ '<div class="group">'+row('Извлечение на выбранную дату',fmt(s.recovery,2)+' %')+
+ row('Невязка баланса, % от начального объёма',fmt(100*error/data.initial,6)+' %')+
+ row('Добыча за весь прогноз',fmt(end.cum,2)+' '+cumUnit())+
+ (model.fluid==='rich'?row('Конденсат за весь прогноз',fmt(end.condCum,2)+' тыс. т'):'')+'</div>');
+};
+adapt();
 function surface(canvas){
  const w=canvas.clientWidth,h=canvas.clientHeight,r=Math.min(devicePixelRatio,2);
  if(canvas.width!==Math.round(w*r)||canvas.height!==Math.round(h*r)){canvas.width=Math.round(w*r);canvas.height=Math.round(h*r)}
@@ -234,116 +298,298 @@ function badge(c,str,x,y,active=false){
  c.shadowColor='transparent';c.shadowOffsetY=0;c.shadowBlur=0;
  label(c,str,x,y,'center',active?'white':'#152b4c',12,true);
 }
-function draw(){
- if(!data)return;
- const {c,w,h}=surface($('map'));
- if(!w||!h)return;
- markers=[];cells=[];
- flags('views','view',view);
- for(const id of ['zoomIn','zoomOut','home'])$(id).style.display=view==='net'?'none':'';
- $('layer').style.visibility=view==='net'?'hidden':'visible';
- $('stamp').textContent=view==='net'?'Единая сеть':'32 × 24 × 1';
- $('hint').textContent=action?(action==='add'?'Выберите ячейку для новой скважины':'Выберите новое положение')+' · Esc для отмены':
- view==='net'?'Выберите шлейф или скважину':view==='3d'?'Тяните для вращения · Нажмите на ячейку':'Выберите ячейку или скважину';
- $('probe').hidden=true;$('legend').hidden=view==='net';
- $('map').style.cursor=action?'crosshair':view==='3d'?'grab':'pointer';
- const cur=data.result[month];
- if(view==='net'){networkView(c,w,h,cur);return}
- const flat=view==='2d',layer=$('layer').value;
- const values=layer==='p'?cur.p:layer==='k'?data.k:layer==='phi'?data.phi:cur.p.map(p=>model.pressure-p);
- const unit={p:'МПа',drop:'МПа',k:'мД',phi:'%'}[layer];
- const lo=Math.min(...values),hi=Math.max(...values),span=hi-lo;
+
+const palettes={
+ spectrum:['#553fda','#2157eb','#098ff4','#05c6ed','#10dfc2','#94e689','#ffe459','#ffa43c','#ff583a','#ec2858'],
+ sea:['#302584','#2853c8','#078ed8','#12d4da','#8bffdf','#e3ffff'],
+ magma:['#331351','#652897','#b02590','#f64162','#ff862f','#ffca54','#fff4ba']
+};
+const units={p:'МПа',drop:'МПа',k:'мД',phi:'%',thickness:'м',depth:'м',pv:'м³',kh:'мД·м',gradient:'МПа/км'};
+const clamp=(v,min,max)=>Math.min(max,Math.max(min,v));
+const indexAt=(x,y)=>clamp(y,0,NY-1)*NX+clamp(x,0,NX-1);
+function layerValues(layer,s){
+ if(layer==='p')return s.p;
+ if(layer==='drop')return s.p.map(p=>model.pressure-p);
+ if(layer==='left')return s.p.map((p,i)=>{
+  const fraction=fluidInfo().liquid?1-model.compress*(model.pressure-p):p/model.pressure;
+  return data.pv[i]*model.saturation/100*fraction*(fluidInfo().liquid?1/model.volume:model.pressure*293.15/(.101325*(model.temp+273.15)*model.z*1000));
+ });
+ if(layer==='gradient')return s.p.map((_,i)=>{
+  const x=i%NX,y=Math.floor(i/NX);
+  const dx=(s.p[indexAt(x+1,y)]-s.p[indexAt(x-1,y)])/(x===0||x===NX-1?1:2);
+  const dy=(s.p[indexAt(x,y+1)]-s.p[indexAt(x,y-1)])/(y===0||y===NY-1?1:2);
+  return Math.hypot(dx,dy)*1000/DX;
+ });
+ return data[layer];
+}
+let scaleCache=null;
+function limits(layer,values){
+ if(!$('fixed').checked||!['p','drop','left','gradient'].includes(layer))return [Math.min(...values),Math.max(...values)];
+ if(scaleCache?.data!==data||scaleCache.layer!==layer){
+  let low=Infinity,high=-Infinity;
+  for(const s of data.result){
+   const a=layerValues(layer,s);
+   low=Math.min(low,...a);high=Math.max(high,...a);
+  }
+  scaleCache={data,layer,range:[low,high]};
+ }
+ return scaleCache.range;
+}
+function makeScale(layer,values){
+ const [lo,hi]=limits(layer,values),span=hi-lo;
+ const palette=palettes[$('palette').value];
+ const colors=Array.from({length:256},(_,j)=>{
+  const u=j/255*(palette.length-1),idx=Math.min(palette.length-2,Math.floor(u));
+  const a=parseInt(palette[idx].slice(1),16),b=parseInt(palette[idx+1].slice(1),16);
+  return [16,8,0].map(shift=>(a>>shift&255)*(1-u+idx)+(b>>shift&255)*(u-idx));
+ });
+ const normalized=values.map(v=>span>.000001?(v-lo)/span:.5);
+ const unit=layer==='left'?(fluidInfo().liquid?'м³':'тыс. м³'):units[layer];
+ const precision=span>150?0:span<1?2:1;
+ const rgb=(t,light=1)=>'rgb('+colors[clamp(Math.round(t*255),0,255)].map(n=>Math.round(light*n)).join(',')+')';
  $('legend').innerHTML=unit+'<div class="gradient" style="background:linear-gradient(to top,'+palette.join(',')+')">'+
- (span<.00001?'<span style="top:50%">'+fmt(lo)+'</span>':Array.from({length:5},(_,i)=>'<span style="top:'+i*25+'%">'+fmt(hi-span*i/4)+'</span>').join(''))+'</div>';
- if(span<.00001)$('legend').lastChild.style.background=color(.5);
- const ang=flat?0:yaw,cos=Math.cos(ang),sin=Math.sin(ang);
+ (span<.000001?'<span style="top:50%">'+fmt(lo)+'</span>':Array.from({length:5},(_,i)=>'<span style="top:'+i*25+'%">'+fmt(hi-span*i/4,precision)+'</span>').join(''))+'</div>';
+ if(span<.000001)$('legend').lastChild.style.background=rgb(.5);
+ return {colors,normalized,rgb,unit,precision,lo,hi};
+}
+function sample(values,x,y){
+ const i=Math.floor(x),j=Math.floor(y),a=x-i,b=y-j;
+ return (1-b)*((1-a)*values[indexAt(i,j)]+a*values[indexAt(i+1,j)])+
+  b*((1-a)*values[indexAt(i,j+1)]+a*values[indexAt(i+1,j+1)]);
+}
+function marker(c,x,y,ty,i,info){
+ const active=i===selected,open=info.q>0;
+ const ink=active?'#51ffe1':open?'#fff':'#c3d0de';
+ c.save();
+ c.shadowColor='#081729aa';c.shadowBlur=4;
+ c.beginPath();c.ellipse(x,y,active?11:7,active?5.5:3.5,0,0,Math.PI*2);c.fillStyle='#061d34c9';c.fill();
+ c.lineWidth=1.5;c.strokeStyle=ink;c.stroke();
+ path(c,[[x,y],[x,ty]],'#061b2b90',4);
+ path(c,[[x,y],[x,ty]],ink,active?2.2:1.35);
+ if(active){c.shadowColor=ink;c.shadowBlur=8}
+ dot(c,x,y,2.4,ink);c.restore();
+ if($('names').checked){
+  c.beginPath();c.roundRect(x-28,ty-11,56,22,6);
+  c.fillStyle=active?'#57f2d5':'#0d2136ed';c.fill();c.strokeStyle=active?'#acffea':'#a2bbd580';c.lineWidth=1;c.stroke();
+  label(c,nameOf(info),x,ty,'center',active?'#0c2937':ink,12,true);
+ }else dot(c,x,ty,3,ink);
+ markers.push({x,y,ty,i});
+}
+function backdrop(c,w,h){
+ const bg=c.createRadialGradient(w*.49,h*.46,0,w*.5,h*.45,Math.max(w*.64,h*.82));
+ bg.addColorStop(0,'#223b57');bg.addColorStop(.7,'#102135');bg.addColorStop(1,'#0b1727');
+ c.fillStyle=bg;c.fillRect(0,0,w,h);
+}
+function section(c,w,h,scale){
+ const j=+$('rowCut').value-1;
+ $('rowNumber').textContent=j+1;
+ const left=w<550?62:105,right=w-52,step=(right-left)/NX;
+ const high=Math.min(...data.depth)-18,low=Math.max(...data.depth.map((v,i)=>v+data.thickness[i]))+14;
+ const y=v=>80+(v-high)/(low-high)*(h-183);
+ for(let d=Math.ceil(high/30)*30;d<=low;d+=30){
+  path(c,[[left,y(d)],[right,y(d)]],'#accdfa26');
+  label(c,d+' м',right-2,y(d)-7,'right','#bccee0',11);
+ }
+ const top=[],bottom=[];
+ for(let i=0;i<NX;i++){
+  const id=indexAt(i,j),x=left+i*step;
+  const z=sample(data.depth,i-.5,j),z2=sample(data.depth,i+.5,j);
+  const t=sample(data.thickness,i-.5,j),t2=sample(data.thickness,i+.5,j);
+  const points=[[x,y(z)],[x+step,y(z2)],[x+step,y(z2+t2)],[x,y(z+t)]];
+  top.push(points[0],points[1]);bottom.push(points[3],points[2]);
+  path(c,points,$('mesh').checked?'#09233877':'',.8,scale.rgb(scale.normalized[id]));cells.push({points,id});
+  if(i%5===0)label(c,'I '+(i+1),x+step/2,h-86,'center','#b6cbdf',11);
+ }
+ path(c,top,'#dbf7ff',1.25);path(c,bottom,'#a8c8d9',1);
+ model.wells.forEach((well,i)=>{
+  if(well.y===j)marker(c,left+(well.x+.5)*step,y(data.depth[j*NX+well.x]),76,i,data.result[month].wells[i]);
+ });
+}
+function renderField(c,w,h,scale,cur){
+ const flat=view==='2d',small=w<560;
+ const a=flat?0:yaw,cos=Math.cos(a),sin=Math.sin(a);
  const elevation=flat?1:Math.sin(tilt),vertical=flat?0:Math.cos(tilt);
- const small=w<560;
- const size=zoom*Math.min((w-(small?54:152))/(NX*Math.abs(cos)+NY*Math.abs(sin)),(h-(small?111:flat?105:82))/((NX*Math.abs(sin)+NY*Math.abs(cos))*elevation+7.6*vertical));
- const cx=w/2+(small?0:8),cy=h*.52+(flat?0:size*.12);
+ const relief=+$('relief').value/100;
+ const size=zoom*Math.min((w-(small?92:160))/(NX*Math.abs(cos)+NY*Math.abs(sin)),(h-(flat?112:91))/((NX*Math.abs(sin)+NY*Math.abs(cos))*elevation+6*vertical));
+ const cx=w/2+(small?2:10),cy=h*.53;
  function project(x,y,z=0){
   const u=x-NX/2,v=y-NY/2;
   return [cx+size*(u*cos-v*sin),cy+size*((u*sin+v*cos)*elevation-z*vertical)];
  }
- function roof(x,y){
-  return 3.8*Math.exp(-((x-17)**2/113+(y-12)**2/58))+.83*Math.sin(x*.31-y*.18)+.6*Math.cos(.42*y+.11*x)-.45;
+ const zAt=(x,y)=>structure(x,y)*.87*relief;
+ const top=(x,y)=>project(x,y,zAt(x,y));
+ const baseZ=-6.4;
+ const fine=Math.max(2,Math.round(54/size));
+ c.save();
+ for(let i=-48;i<=48;i+=fine){
+  path(c,[project(i,-48,baseZ),project(i,64,baseZ)],'#9fc1db12',1);
+  path(c,[project(-48,i,baseZ),project(64,i,baseZ)],'#9fc1db12',1);
  }
- const thickness=2.15+.05*model.height;
- const grid=[];
- for(let y=0;y<=NY;y++){
-  const row=[];
-  for(let x=0;x<=NX;x++)row.push(project(x,y,roof(x,y)));
-  grid.push(row);
+ if(!flat){
+  c.shadowColor='#030914';c.shadowBlur=28;c.shadowOffsetY=7;
+  path(c,[[0,0],[NX,0],[NX,NY],[0,NY]].map(([x,y])=>project(x,y,baseZ+.9)),'',0,'#040f1c99');
  }
- const shade=[[0,0],[NX,0],[NX,NY],[0,NY]].map(([x,y])=>project(x,y,-thickness-1));
- if(!flat){c.shadowColor='#253b6070';c.shadowBlur=24;c.shadowOffsetY=11;path(c,shade,'',0,'#2d4d7022');c.shadowColor='transparent';c.shadowBlur=c.shadowOffsetY=0}
- const faces=[];
- for(let y=0;y<NY;y++)for(let x=0;x<NX;x++){
-  const id=y*NX+x,t=span>.00001?(values[id]-lo)/span:.5;
-  const corners=[grid[y][x],grid[y][x+1],grid[y+1][x+1],grid[y+1][x]];
-  const depth=(x+.5)*sin+(y+.5)*cos;
-  const light=flat?1:1+.08*(roof(x,y)-roof(x+1,y+1));
-  const top={points:corners,id,depth,fill:color(t,light)};
-  faces.push(top);
-  if(flat)continue;
-  function wall(a,b,light){
-   const depthPx=thickness*size*vertical;
-   const lower=(pt,n)=>[pt[0],pt[1]+depthPx*n/6];
-   for(let j=0;j<6;j++){
-    const points=[lower(a,j),lower(b,j),lower(b,j+1),lower(a,j+1)];
-    faces.push({points,depth:depth+.49,fill:color(t,light-j*.038)});
+ c.restore();
+ const thickness=(x,y)=>1.4+sample(data.thickness,x-.5,y-.5)*.11;
+ function wall(axis,edge,n){
+  const point=(i,r)=>{
+   const x=axis?edge:i,y=axis?i:edge;
+   return project(x,y,zAt(x,y)-r*thickness(x,y));
+  };
+  for(let i=0;i<n;i++){
+   const k=axis?indexAt(edge,i):indexAt(i,edge);
+   for(let j=0;j<10;j++){
+    const pts=[point(i,j/10),point(i+1,j/10),point(i+1,(j+1)/10),point(i,(j+1)/10)];
+    path(c,pts,'#06162b46',.55,scale.rgb(scale.normalized[k],(axis?.67:.82)-.033*j+.055*Math.sin(j*3.6)));
    }
   }
-  if(y===0&&cos<0)wall(corners[0],corners[1],.86);
-  if(y===NY-1&&cos>=0)wall(corners[3],corners[2],.86);
-  if(x===0&&sin<0)wall(corners[0],corners[3],.71);
-  if(x===NX-1&&sin>=0)wall(corners[1],corners[2],.71);
+  const edgeLine=Array.from({length:n+1},(_,i)=>point(i,1));
+  path(c,edgeLine,'#94cffd66',.8);
  }
- faces.sort((a,b)=>a.depth-b.depth);
- for(const face of faces){
-  path(c,face.points,'#17345950',.65,face.fill);
-  if(face.id!==undefined)cells.push(face);
+ if(!flat){wall(false,cos>0?NY:0,NX);wall(true,sin>0?NX:0,NY)}
+ // Rasterize the pressure surface with a depth buffer and interpolated property values.
+ const r=c.canvas.width/w,texture=c.getImageData(0,0,c.canvas.width,c.canvas.height);
+ const buffer=texture.data,depth=new Float32Array(texture.width*texture.height).fill(-1e6);
+ const contours=$('lines').checked;
+ function vertex(i,j){
+  const x=i*.5,y=j*.5,z=zAt(x,y);
+  const [u,v]=project(x,y,z);
+  const slopeX=zAt(x+.5,y)-zAt(x-.5,y),slopeY=zAt(x,y+.5)-zAt(x,y-.5);
+  const light=flat?1:clamp(.99+.17*(slopeX*cos-slopeY*sin)+.12*(slopeX*sin+slopeY*cos)-.09*(slopeX*slopeX+slopeY*slopeY),.62,1.14);
+  return {x:u*r,y:v*r,d:(x*sin+y*cos)*vertical+z*elevation,t:sample(scale.normalized,x-.5,y-.5),light};
  }
- if(probe!==null){
-  const cell=cells.find(a=>a.id===probe);
-  path(c,cell.points,'#fff',2,'#192e5244');
-  $('probe').hidden=false;
-  $('probe').textContent='I '+(probe%NX+1)+' · J '+(Math.floor(probe/NX)+1)+'   /   '+fmt(cur.p[probe],2)+' МПа   ·   '+fmt(data.k[probe],2)+' мД   ·   '+fmt(data.phi[probe])+' %';
- }
- const sites=model.wells.map((a,i)=>{
-  const [x,y]=project(a.x+.5,a.y+.5,roof(a.x+.5,a.y+.5));
-  return {x,y,i,well:a};
- }).sort((a,b)=>a.y-b.y);
- for(const {x,y,i,well} of sites){
-  const active=i===selected,ink=well.mode==='off'?'#657388':'#102744';
-  let ty=y-(flat?23:Math.min(90,Math.max(32,size*4.4)));
-  ty=Math.max(18,ty);
-  for(const other of markers)if(Math.abs(other.x-x)<59&&Math.abs(other.ty-ty)<24)ty=other.ty-25;
-  if(ty<14)ty=y+20;
-  if(active)dot(c,x,y,13,'#1464ff40','#ffffff',1.8);
-  dot(c,x,y,6,active?'#135dff':ink,'#fff',2);
-  if(!flat){
-   path(c,[[x,y],[x,ty+10]],'#ffffffc9',4);
-   path(c,[[x,y],[x,ty+10]],active?'#145ee6':ink,2);
+ function triangle(A,B,C){
+  const ux=B.x-A.x,uy=B.y-A.y,vx=C.x-A.x,vy=C.y-A.y,det=ux*vy-uy*vx;
+  if(Math.abs(det)<.001)return;
+  const x0=Math.max(0,Math.floor(Math.min(A.x,B.x,C.x))),x1=Math.min(texture.width-1,Math.ceil(Math.max(A.x,B.x,C.x)));
+  const y0=Math.max(0,Math.floor(Math.min(A.y,B.y,C.y))),y1=Math.min(texture.height-1,Math.ceil(Math.max(A.y,B.y,C.y)));
+  const da=B.t-A.t,db=C.t-A.t;
+  const width=Math.min(.12,12*Math.hypot(da*vy-db*uy,db*ux-da*vx)/Math.abs(det)*r*.56);
+  for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){
+   const dx=x+.5-A.x,dy=y+.5-A.y;
+   const b=(dx*vy-dy*vx)/det,g=(dy*ux-dx*uy)/det,alpha=1-b-g;
+   if(b<-.00001||g<-.00001||alpha<-.00001)continue;
+   const i=y*texture.width+x,d=alpha*A.d+b*B.d+g*C.d;
+   if(d<depth[i])continue;
+   depth[i]=d;
+   const v=alpha*A.t+b*B.t+g*C.t;
+   const rgb=scale.colors[clamp(Math.round(255*v),0,255)];
+   let shade=alpha*A.light+b*B.light+g*C.light;
+   const edge=Math.abs(v*12-Math.round(v*12));
+   if(contours&&edge<width)shade*=.62+.38*edge/width;
+   buffer[i*4]=rgb[0]*shade;buffer[i*4+1]=rgb[1]*shade;buffer[i*4+2]=rgb[2]*shade;
   }
-  badge(c,nameOf(well),x,ty,active);
-  markers.push({x,y,ty,i});
+ }
+ const grid=Array.from({length:NY*2+1},(_,j)=>Array.from({length:NX*2+1},(_,i)=>vertex(i,j)));
+ for(let j=0;j<NY*2;j++)for(let i=0;i<NX*2;i++){
+  const a=grid[j][i],b=grid[j][i+1],d=grid[j+1][i],e=grid[j+1][i+1];
+  triangle(a,b,e);triangle(a,d,e);
+ }
+ c.putImageData(texture,0,0);
+ const mesh=$('mesh').checked;
+ for(let j=0;j<NY;j++)for(let i=0;i<NX;i++){
+  const id=j*NX+i,points=[top(i,j),top(i+1,j),top(i+1,j+1),top(i,j+1)];
+  cells.push({id,points,depth:(i*sin+j*cos)*vertical+zAt(i+.5,j+.5)*elevation});
+ }
+ cells.sort((a,b)=>a.depth-b.depth);
+ if(mesh){
+  for(let j=0;j<=NY;j++)path(c,Array.from({length:NX*2+1},(_,i)=>top(i/2,j)),'#06264352',.65);
+  for(let i=0;i<=NX;i++)path(c,Array.from({length:NY*2+1},(_,j)=>top(i,j/2)),'#06264352',.65);
+ }
+ if(model.seal<1){
+  const barrier=Array.from({length:NY*2+1},(_,j)=>top(16,j/2));
+  path(c,barrier,'#14223e',3);c.setLineDash([5,4]);path(c,barrier,'#fff6b8',1.7);c.setLineDash([]);
+ }
+ if($('vectors').checked){
+  for(let j=1;j<NY-1;j+=2)for(let i=1;i<NX-1;i+=2){
+   const id=j*NX+i;
+   const dx=cur.p[id-1]-cur.p[id+1],dy=(cur.p[id-NX]-cur.p[id+NX])*model.anis;
+   const length=Math.hypot(dx,dy);if(length<.00001)continue;
+   const [x,y]=top(i+.5,j+.5),end=top(i+.5+dx/length,j+.5+dy/length);
+   c.save();c.translate(x,y);c.rotate(Math.atan2(end[1]-y,end[0]-x));
+   path(c,[[-5,0],[5,0],[2,-3],[5,0],[2,3]],'#0c2a43',1.4);c.restore();
+  }
  }
  if(!small){
-  const x=w-46,y=h-63;
-  c.save();c.translate(x,y);c.rotate(ang);
-  path(c,[[0,-15],[6,9],[0,5],[-6,9]],'',0,'#354d6b');
-  path(c,[[0,-15],[6,9],[0,5]],'',0,'#9bafc3');c.restore();
-  label(c,'С',x+Math.sin(ang)*24,y-Math.cos(ang)*24,'center','#365373',12,true);
+  const near=cos>0?NY:0;
+  for(let i=0;i<=NX;i+=8){
+   const [x,y]=project(i,near,zAt(i,near)-thickness(i,near));
+   if(y<h-43)label(c,fmt(i*DX/1000,2),x,y+13,'center','#a0bacd',11);
+  }
+  const x=w-60,y=h-63;
+  c.save();c.translate(x,y);c.rotate(a);
+  path(c,[[0,-15],[6,9],[0,5],[-6,9]],'',0,'#cae3f7');
+  path(c,[[0,-15],[6,9],[0,5]],'',0,'#6a89a6');c.restore();
+  label(c,'С',x+Math.sin(a)*24,y-Math.cos(a)*24,'center','#d6e5f4',12,true);
+ }
+ const sites=model.wells.map((well,i)=>{
+  const [x,y]=top(well.x+.5,well.y+.5);
+  return {x,y,i};
+ }).sort((a,b)=>a.y-b.y);
+ for(const {x,y,i} of sites){
+  let ty=Math.max(25,y-(flat?24:clamp(size*4.2,32,89)));
+  for(let n=0;n<6&&markers.some(o=>Math.abs(o.x-x)<58&&Math.abs(o.ty-ty)<24);n++)ty-=25;
+  if(ty<18)ty=y+22;
+  marker(c,x,y,ty,i,cur.wells[i]);
  }
 }
+
+function draw(){
+ if(!data||!$('busy').hidden)return;
+ const {c,w,h}=surface($('map'));
+ if(!w||!h)return;
+ markers=[];cells=[];
+ flags('views','view',view);
+ const net=view==='net',cut=view==='cut';
+ $('slice').hidden=!cut;$('layer').style.visibility=net?'hidden':'visible';
+ for(const id of ['zoomIn','zoomOut','home'])$(id).style.display=net||cut?'none':'';
+ $('options').style.display=net?'none':'';
+ if(net)$('layers').hidden=true;
+ $('stamp').textContent=net?'Единая сеть':cut?'4,48 км':'32 × 24 × 1  /  4,48 × 3,36 км';
+ $('hint').textContent=action?(action==='add'?'Выберите ячейку для новой скважины':'Выберите новое положение')+' · Esc для отмены':
+ net?'Выберите шлейф или скважину':cut?'Разрез вдоль I · Глубина от поверхности':view==='3d'?'Тяните для вращения · Выберите ячейку':'Выберите ячейку или скважину';
+ $('probe').hidden=true;$('legend').hidden=net;
+ $('map').style.cursor=action?'crosshair':view==='3d'?'grab':'pointer';
+ const cur=data.result[month];
+ backdrop(c,w,h);
+ if(net){networkView(c,w,h,cur);return}
+ const key=$('layer').value,values=layerValues(key,cur),scale=makeScale(key,values);
+ if(cut)section(c,w,h,scale);else renderField(c,w,h,scale,cur);
+ const cell=probe===null?null:cells.find(o=>o.id===probe);
+ if(cell){
+  path(c,cell.points,'#fff',2,'#192e5244');
+  $('probe').hidden=false;
+  $('probe').textContent='I '+(probe%NX+1)+' · J '+(Math.floor(probe/NX)+1)+'   /   '+fmt(values[probe],2)+' '+scale.unit+' · '+fmt(data.depth[probe],1)+' м · '+fmt(data.k[probe],2)+' мД · '+fmt(data.phi[probe])+' %';
+ }
+}
+$('options').onclick=()=>{
+ $('layers').hidden=!$('layers').hidden;
+ $('options').classList.toggle('active',!$('layers').hidden);
+};
+$('layers').oninput=draw;
+$('rowCut').oninput=()=>{probe=null;draw()};
+$('snapshot').onclick=()=>{
+ if(!data||!$('busy').hidden)return;
+ const img=document.createElement('canvas'),source=$('map');
+ img.width=source.width;img.height=source.height+60;
+ const ctx=img.getContext('2d');
+ ctx.fillStyle='#0b1727';ctx.fillRect(0,0,img.width,img.height);ctx.drawImage(source,0,0);
+ const desc=view==='net'?'Сеть сбора':$('layer').selectedOptions[0].textContent;
+ label(ctx,fluidInfo().title+' · '+desc+' · '+month+' мес.'+(view==='cut'?' · J '+$('rowCut').value:''),15,img.height-40,'left','#eff8ff',15,true);
+ if(view!=='net'){
+  const key=$('layer').value,values=layerValues(key,data.result[month]),sc=makeScale(key,values);
+  for(let i=0;i<130;i++){ctx.fillStyle=sc.rgb(i/129);ctx.fillRect(i+15,img.height-22,1,7)}
+  label(ctx,fmt(sc.lo,2)+' – '+fmt(sc.hi,2)+' '+sc.unit,153,img.height-18,'left','#b0cfe6',12);
+ }
+ const link=document.createElement('a');link.download='Kontur-'+view+'-'+month+'.png';link.href=img.toDataURL();link.click();
+};
 function networkView(c,w,h,cur){
  const left=Math.max(40,w*.13),mid=w*.49,right=w*.77;
  const total=model.wells.length;
  const step=(h-122)/total;
  const y=70+step*total/2;
  const max=Math.max(1,...cur.wells.map(a=>a.q));
- const line=(points,q,active)=>{path(c,points,'#ceddec',8);path(c,points,active?'#165ff2':q?'#31a6c5':'#adbaca',q?2+4*Math.min(1,q/max):2)};
+ const line=(points,q,active)=>{path(c,points,'#365572',8);path(c,points,active?'#56f6d7':q?'#43b0fa':'#56728c',q?2+4*Math.min(1,q/max):2)};
  line([[mid,70+step/2],[mid,70+(total-.5)*step]],cur.rate,false);
  line([[mid,y],[right,y]],cur.rate,false);
  for(const [i,a] of cur.wells.entries()){
@@ -351,15 +597,15 @@ function networkView(c,w,h,cur){
   line([[left,b],[mid,b]],a.q,i===selected);
   dot(c,mid,b,4,'#fff','#6994b2',1.5);
   badge(c,nameOf(a),left,b,selected===i);
-  if(step>32)label(c,fmt(a.v)+' м/с',(mid+left)/2,b-13,'center','#304e6c',12,true);
+  if(step>32)label(c,fmt(a.v)+' м/с',(mid+left)/2,b-13,'center','#b0d1ea',12,true);
   markers.push({x:left,y:b,ty:b,i,end:mid});
  }
- badge(c,'УКПГ',right,y,true);
- label(c,fmt(model.inlet)+' МПа',right,y+25);
- label(c,'Сборный узел',mid+12,y-57,'left','#1e3655',w<450?11:13,true);
- label(c,fmt(cur.node,2)+' МПа',mid+12,y-36,'left');
- label(c,fmt(cur.v)+' м/с',(mid+right)/2,y+20);
- label(c,fmt(cur.rate,0)+' тыс. м³/сут',right,y+55,'center','#145ee6',w<450?11:13,true);
+ badge(c,fluidInfo().station,right,y,true);
+ label(c,fmt(model.inlet)+' МПа',right,y+25,'center','#c4d6eb');
+ label(c,'Сборный узел',mid+12,y-57,'left','#e3f2ff',w<450?11:13,true);
+ label(c,fmt(cur.node,2)+' МПа',mid+12,y-36,'left','#c4d6eb');
+ label(c,fmt(cur.v)+' м/с',(mid+right)/2,y+20,'center','#c4d6eb');
+ label(c,fmt(cur.rate,0)+' '+rateUnit(),right,y+55,'center','#5df4d4',w<450?11:13,true);
 }
 function hit(x,y){
  const m=markers.slice().reverse().find(a=>Math.abs(y-a.ty)<13&&x>a.x-29&&x<(a.end||a.x+29)||Math.hypot(x-a.x,y-a.y)<11);
@@ -377,12 +623,12 @@ function hit(x,y){
  if(!action){probe=cell.id;draw();return}
  if(model.wells.some(a=>a.x===i&&a.y===j)){$('hint').textContent='Ячейка занята. Выберите другую.';return}
  if(action==='add'){
-  model.wells.push({...model.wells[selected],id:Math.max(...model.wells.map(a=>a.id))+1,x:i,y:j,mode:'rate'});
+  model.wells.push({...model.wells[selected],id:Math.max(...model.wells.map(a=>a.id))+1,x:i,y:j,mode:'rate',start:0});
   selected=model.wells.length-1;
  }else Object.assign(model.wells[selected],{x:i,y:j});
  calculate();
 }
-function resetView(){yaw=.53;tilt=.47;zoom=1;probe=null;draw()}
+function resetView(){yaw=-.48;tilt=.55;zoom=1;probe=null;draw()}
 $('home').onclick=resetView;
 function scale(by){zoom=Math.max(.6,Math.min(2.4,zoom*by));draw()}
 $('zoomIn').onclick=()=>scale(1.15);$('zoomOut').onclick=()=>scale(1/1.15);
@@ -390,7 +636,7 @@ $('expand').onclick=()=>document.body.classList.toggle('wide');
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){document.body.classList.remove('wide');setMode('')}});
 const map=$('map');
 map.onpointerdown=e=>{
- if(!data||!$('busy').hidden||drag||e.button!==0)return;
+ $('layers').hidden=true;$('options').classList.remove('active');if(!data||!$('busy').hidden||drag||e.button!==0)return;
  drag={id:e.pointerId,x:e.clientX,y:e.clientY,yaw,tilt};map.setPointerCapture(e.pointerId);
 };
 map.onpointermove=e=>{
@@ -407,11 +653,12 @@ map.onpointerup=e=>{
 map.onlostpointercapture=()=>drag=null;
 
 function chart(){
- if(!data)return;
+ if(!data||!$('busy').hidden)return;
  const {c,w,h}=surface($('chart'));
  const key=$('series').value;
  const id=model.wells[selected].id;
- const read=s=>key==='well'||key==='bhp'?s.wells.find(a=>a.id===id)?.[key==='well'?'q':key]:s[key];
+ const wellKey={well:'q',bhp:'bhp',head:'head',wellCum:'cum'}[key];
+ const read=s=>wellKey?s.wells.find(a=>a.id===id)?.[wellKey]:s[key];
  const current=data.result.map(read);
  const baseline=reference?.data.result.slice(0,current.length).map(read);
  const compare=baseline&&baseline[0]!==undefined;
@@ -435,14 +682,14 @@ function chart(){
  if(compare){c.setLineDash([6,4]);path(c,baseline.map((n,i)=>[x(i),y(n)]),'#e37b20',2);c.setLineDash([])}
  const [px,py]=points[month];path(c,[[px,5],[px,y(0)]],'#1b67df9a',1.4);dot(c,px,py,5,'#145ee6','#fff',2);
  if(compare&&baseline[month]!=null)dot(c,px,y(baseline[month]),4,'#e37b20','#fff',1.5);
- const caption=(key==='well'||key==='bhp'?nameOf(model.wells[selected])+' · ':'')+format(current[month])+(compare&&baseline[month]!=null?' / '+format(baseline[month]):'');
+ const caption=(wellKey?nameOf(model.wells[selected])+' · ':'')+format(current[month])+(compare&&baseline[month]!=null?' / '+format(baseline[month]):'');
  badge(c,caption,Math.max(92,Math.min(w-80,px)),py>38?py-18:py+18,true);
  $('key').innerHTML='<span>Текущий</span>'+(compare?'<span>База</span>':'');
 }
 function refresh(){
  if(!data)return;
  const s=data.result[month];
- const metrics=[['Дебит газа',fmt(s.rate,0),'тыс. м³/сут'],['Добыто газа',fmt(s.cum,0),'млн м³'],['Давление пласта',fmt(s.avg,2),'МПа'],['В работе',s.wells.filter(w=>w.q>0).length+' / '+model.wells.length,'скв.']];
+ const metrics=[['Дебит '+fluidInfo().phase,fmt(s.rate,0),rateUnit()],['Добыто '+fluidInfo().phase,fmt(s.cum,1),cumUnit()],['Давление пласта',fmt(s.avg,2),'МПа'],model.fluid==='rich'?['Конденсат',fmt(s.cond,1),'т/сут']:['В работе',s.wells.filter(w=>w.q>0).length+' / '+model.wells.length,'скв.']];
  $('metrics').innerHTML=metrics.map(([title,value,unit])=>'<div class="metric"><span>'+title+'</span><b>'+value+'</b><small>'+unit+'</small></div>').join('');
  $('time').value=month;$('date').textContent=Math.floor(month/12)+' г. '+month%12+' мес.';
  $('save').classList.toggle('active',!!reference);
