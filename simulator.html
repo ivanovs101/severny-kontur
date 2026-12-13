@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Симулятор · Северный контур</title>
+<link rel="stylesheet" href="sim.css?v=1">
+<script defer src="solver.js?v=1"></script>
+<script defer src="sim.js?v=1"></script>
+</head>
+<body>
+<header>
+ <a class="brand" href="./" title="На главную"><span class="logo"><i></i><i></i><i></i></span>Северный контур</a>
+ <div class="project"><strong>Газовая залежь</strong><small>Учебная модель</small></div>
+ <div class="actions">
+  <button id="info" aria-label="Как устроен расчёт" title="Как устроен расчёт" data-icon="info"></button>
+  <button id="save" data-icon="compare">Сравнить</button>
+  <button id="export" data-icon="download" title="Скачать результаты в CSV">CSV</button>
+  <button id="run" class="primary" data-icon="play">Рассчитать</button>
+ </div>
+</header>
+<main>
+ <aside>
+  <nav id="sections" class="segments" aria-label="Параметры модели">
+   <button data-tab="wells">Скважины</button><button data-tab="rock">Пласт</button><button data-tab="pipes">Сеть</button>
+  </nav>
+  <div id="editor"></div>
+  <div class="reset-row"><button data-icon="reset" id="reset">Сбросить параметры</button></div>
+ </aside>
+ <section class="work">
+  <div id="metrics"></div>
+  <div class="scene" id="scene">
+   <canvas id="map" aria-label="Объёмная модель пласта. Выбор скважины и ячейки, вращение мышью"></canvas>
+   <div class="top-tools">
+    <select id="layer" aria-label="Свойство пласта"><option value="p">Давление</option><option value="k">Проницаемость</option><option value="phi">Пористость</option><option value="drop">Снижение давления</option></select>
+    <div id="views" class="segments"><button data-view="3d">3D</button><button data-view="2d">2D</button><button data-view="net">Сеть</button></div>
+   </div>
+   <div class="view-tools">
+    <button id="zoomIn" title="Приблизить" aria-label="Приблизить" data-icon="plus"></button>
+    <button id="zoomOut" title="Отдалить" aria-label="Отдалить" data-icon="minus"></button>
+    <button id="home" title="Исходный вид" aria-label="Исходный вид" data-icon="focus"></button>
+    <button id="expand" title="Развернуть карту" aria-label="Развернуть карту" data-icon="expand"></button>
+   </div>
+   <div id="legend"></div>
+   <div id="probe" hidden></div>
+   <div class="scene-footer"><span id="hint"></span><span id="stamp"></span></div>
+   <div id="busy" hidden role="status">Идёт расчёт…</div>
+  </div>
+  <section class="timeline">
+   <div class="time-head">
+    <button id="animate" class="primary" aria-label="Воспроизвести прогноз" title="Воспроизвести прогноз" data-icon="play"></button>
+    <strong id="date"></strong>
+    <select id="series" aria-label="График"><option value="rate">Дебит газа, тыс. м³/сут</option><option value="avg">Давление, МПа</option><option value="cum">Добыча, млн м³</option><option value="v">Скорость, м/с</option><option value="well">Дебит скважины, тыс. м³/сут</option><option value="bhp">Забойное давление, МПа</option></select>
+    <span id="key"></span>
+   </div>
+   <div class="track"><canvas id="chart"></canvas><input id="time" type="range" min="0" max="120" value="36" aria-label="Месяц прогноза"></div>
+  </section>
+ </section>
+</main>
+<dialog id="modal"><div class="dialog-head"><h2 id="modalTitle"></h2><button aria-label="Закрыть" data-icon="close" id="close"></button></div><div id="content"></div></dialog>
+</body></html>
