@@ -20,9 +20,9 @@ function example(fluid='gas'){
    volume:water?1.02:1.16,density:water?1010:840,compress:water?.0012:.002,saturation:water?100:75});
   for(const w of defaults.wells){w.lift=12;w.rate=Math.round(w.rate*.5);w.bhp=16}
  }
- Object.assign(defaults,{upper:1.35,middle:.82,lower:.55,vertical:.12,contact:3035,waterMu:.65});
+ Object.assign(defaults,{upper:1.35,middle:.82,lower:.55,vertical:.12,contact:3012,waterMu:.65});
  for(const w of defaults.wells)Object.assign(w,{paths:[],zone:0,inject:180,ceiling:42});
- defaults.wells[0].paths=[[[11,8,1]]];
+ defaults.wells[0].paths=[[[11,8,0]]];
  defaults.wells[2].paths=[[[21,4,0]],[[20,11,1]]];
  if(fluid==='oil')defaults.wells[4].mode='inject';
  return defaults;
@@ -231,7 +231,7 @@ function solve(m){
   result.push({p:new Float32Array(p),sw:new Float32Array(sw),stock:Float32Array.from(oil,x=>x*units),recovery:initial?100*cum/initial:0,
    cond:rate*m.yieldKg/1000,condCum:cum*m.yieldKg/1e6,rate,avg:avg/totalCap,cum:cum/1000,node:inverse(node),
    v:speed(rate+wat*units,m.diameter,m.inlet),wells,inj,wat,cut:rate+wat*units?100*wat*units/(rate+wat*units):0,injCum:injCum/1000,watCum:waterCum/1000,
-   error:Math.abs(initial-cum-remaining),waterError:Math.abs(water0+injCum-waterCum-waterStock)});
+   error:Math.abs(initial+(pure?injCum*units:0)-cum-remaining),waterError:pure?Math.abs(initial+injCum*units-cum-remaining)/units:Math.abs(water0+injCum-waterCum-waterStock)});
   if(t===12*m.years)break;
   for(let s=0;s<steps;s++){
    if(s)state(t);
@@ -244,7 +244,7 @@ function solve(m){
    for(const a of pipes){
     if(!a.active)continue;
     for(const c of a.cells){
-     if(a.w.mode==='inject')netWater[c.i]+=c.take;
+     if(a.w.mode==='inject'){if(pure)netOil[c.i]+=c.take;else netWater[c.i]+=c.take;}
      else{netWater[c.i]-=c.take*fw[c.i];netOil[c.i]-=c.take*(1-fw[c.i])}
     }
     a.cum+=a.q*dt;a.injCum+=a.inj*dt;a.watCum+=a.wat*dt;

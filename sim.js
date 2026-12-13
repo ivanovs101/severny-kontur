@@ -98,7 +98,7 @@ function editor(){
    '<p class="note">'+(info.liquid?'Линейная упругая ёмкость жидкости. B связывает пластовый объём со стандартным.':'Газ рассчитывается при постоянных Z и вязкости.')+'</p>'+
    '<div class="group"><h3>На выбранную дату</h3>'+row('Давление',fmt(cur.avg,2)+' МПа')+
    row('Извлечение',fmt(cur.recovery,2)+' %')+
-   row('В пласте',fmt(data.initial/1000-cur.cum,1)+' '+cumUnit())+
+   row('В пласте',fmt(data.initial/1000-cur.cum+(model.fluid==='water'?cur.injCum/model.volume:0),1)+' '+cumUnit())+
    (info.liquid?row('Массовый расход',fmt(cur.rate*model.volume*model.density/1000)+' т/сут'):
    row('Плотность газа',fmt(cur.avg*1e6*model.molar/(8314*model.z*(model.temp+273.15)))+' кг/м³'))+'</div>';
   if(model.fluid==='rich')html+='<div class="group"><h3>Конденсат на поверхности</h3>'+row('За сутки',fmt(cur.cond,2)+' т')+row('Накоплено',fmt(cur.condCum,2)+' тыс. т')+'<p class="note">Выход постоянный. Выпадение конденсата в пласте не моделируется.</p></div>';
@@ -173,7 +173,7 @@ $('views').onclick=e=>{
 $('editor').onchange=e=>{
  const el=e.target;
  if(el.id==='choose'){choose(+el.value);return}
- if(el.id==='zone'){model.wells[selected].zone=+el.value;calculate();return}
+ if(el.id==='zone'){model.wells[selected].zone=+el.value;level=Math.max(0,+el.value-1);calculate();return}
  if(el.id==='mode')model.wells[selected].mode=el.value;
  else if(el.dataset.field){
   const obj=el.dataset.scope==='well'?model.wells[selected]:model;
@@ -232,7 +232,7 @@ function calculate(){
  }
  function fallback(){if(id===job){let output;try{output=solve(model)}catch{output={failure:true}}ready(output)}}
  try{
-  worker=new Worker('solver.js?v=5');
+  worker=new Worker('solver.js?v=6');
   worker.onmessage=e=>ready(e.data);
   worker.onerror=fallback;worker.postMessage(model);
  }catch{fallback()}
@@ -252,7 +252,7 @@ function savedModel(){
    Object.assign(saved,{fluid:'gas',net:100,contrast:0,anis:1,seal:1,molar:18,yieldKg:105,density:840,volume:1.16,compress:.002});
    for(const w of saved.wells)Object.assign(w,{radius:.1,lift:0,start:0});
   }
-  for(const key of ['upper','middle','lower','vertical','waterMu','contact'])saved[key]??=base[key];
+  for(const key of ['upper','middle','lower','vertical','waterMu','contact'])saved[key]??=key==='contact'?3100:base[key];
   for(const w of saved.wells){w.zone??=0;w.paths??=[];w.inject??=180;w.ceiling??=42}
   const valid=(source,template)=>Object.keys(template).every(key=>{
    if(key==='fluid')return source.fluid===model.fluid;
@@ -316,7 +316,7 @@ function pathsValid(paths){
   Array.isArray(point)&&point.length===3&&point.every((v,i)=>Number.isInteger(v)&&v>=0&&v<[NX,NY,NZ][i])));
 }
 function trajectoryPanel(w){
- const type=w.paths.length>1?'Многоствольная':w.paths.length?'Боковой ствол':'Вертикальная';
+ const type=w.paths.length>1?'Многоствольная':w.paths.length?(w.paths[0].every(p=>p[2]===Math.max(0,w.zone-1))?'Горизонтальная':'Боковой ствол'):'Вертикальная';
  return '<button class="routebutton" data-action="trajectory">'+type+' · '+trace(w).cells.length+' яч. <span>Изменить</span></button>'+
  '<label class="field">'+(w.paths.length?'Начало ствола':'Вскрытие')+'<select id="zone">'+[0,1,2,3].filter(v=>v||!w.paths.length).map(v=>'<option value="'+v+'" '+(v===(w.zone||(w.paths.length?1:0))?'selected':'')+'>'+(v?'K'+v:'Все слои')+'</option>').join('')+'</select></label>';
 }
@@ -540,7 +540,9 @@ function section(c,w,h,scale){
  const j=+$('rowCut').value-1;
  $('rowNumber').textContent=j+1;
  const left=w<550?62:105,right=w-(w<550?49:78),step=(right-left)/NX;
- const high=Math.min(...data.depth)-18,low=Math.max(...data.depth.map((v,i)=>v+data.thickness[i]))+14;
+ const indices=Array.from({length:NX},(_,i)=>j*NX+i);
+ const high=Math.min(...indices.map(i=>data.depth[i]))-10;
+ const low=Math.max(...indices.map(i=>data.depth[2*N+i]+data.thickness[2*N+i]))+10;
  const y=v=>80+(v-high)/(low-high)*(h-183);
  for(let d=Math.ceil(high/30)*30;d<=low;d+=30){
   path(c,[[left,y(d)],[right,y(d)]],'#accdfa26');
@@ -550,9 +552,9 @@ function section(c,w,h,scale){
  const top=[],bottom=[];const depths=data.depth.subarray(z*N,(z+1)*N),thick=data.thickness.subarray(z*N,(z+1)*N);
  for(let i=0;i<NX;i++){
   const id=z*N+indexAt(i,j),x=left+i*step;
-  const z=sample(depths,i-.5,j),z2=sample(depths,i+.5,j);
+  const z1=sample(depths,i-.5,j),z2=sample(depths,i+.5,j);
   const t=sample(thick,i-.5,j),t2=sample(thick,i+.5,j);
-  const points=[[x,y(z)],[x+step,y(z2)],[x+step,y(z2+t2)],[x,y(z+t)]];
+  const points=[[x,y(z1)],[x+step,y(z2)],[x+step,y(z2+t2)],[x,y(z1+t)]];
   top.push(points[0],points[1]);bottom.push(points[3],points[2]);
   path(c,points,$('mesh').checked?'#09233877':'',.8,scale.rgb(scale.normalized[id]));cells.push({points,id});
   if(!z&&i%5===0)label(c,'I '+(i+1),x+step/2,h-86,'center','#b6cbdf',11);
@@ -566,7 +568,7 @@ function section(c,w,h,scale){
   c.setLineDash([]);
   let segment=[];
   for(let i=0;i<=NX;i++){
-   if(depth[i]==null){if(segment.length)path(c,segment,'#3cf7ff',2.7);segment=[]}
+   if(depth[i]==null){if(segment.length===1)dot(c,...segment[0],3.5,'#3cf7ff','#154959');else if(segment.length)path(c,segment,'#3cf7ff',2.7);segment=[]}
    else segment.push([left+(i+.5)*step,y(depth[i])]);
   }
   label(c,contactName()+' · Sw '+fmt(frontLevel()*100,0)+' %',right-2,66,'right','#7ceaff',11,true);
