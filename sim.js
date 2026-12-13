@@ -13,7 +13,7 @@ for(const button of document.querySelectorAll('[data-icon]'))button.insertAdjace
 const fmt=(v,d=1)=>v.toLocaleString('ru-RU',{minimumFractionDigits:d,maximumFractionDigits:d});
 const nameOf=w=>'СК-'+String(w.id).padStart(2,'0');
 let model=example(),data,reference=null,selected=0,view='3d',tab='wells',month=36,action='',probe=null;
-let yaw=.53,tilt=.56,zoom=1,worker,playing,markers=[],cells=[],drag,job=0;
+let yaw=.53,tilt=.47,zoom=1,worker,playing,markers=[],cells=[],drag,job=0;
 const fields={
  pressure:['Нач. давление','МПа',12,45,.5],perm:['Проницаемость','мД',.5,20,.5],phi:['Пористость','%',10,30,1],
  height:['Мощность','м',5,50,1],saturation:['Газонасыщенность','%',50,100,1],hetero:['Неоднородность','%',0,100,5],
@@ -109,7 +109,12 @@ $('editor').onchange=e=>{
  else if(el.dataset.field){
   const obj=el.dataset.scope==='well'?model.wells[selected]:model;
   const key=el.dataset.field;
-  if(!el.value||!el.checkValidity()){el.reportValidity();el.value=obj[key];return}
+  if(!el.value||!el.checkValidity()){
+   const [label,unit,min,max,step]=fields[key];
+   el.value=obj[key];
+   dialog('Проверьте значение','<p>'+label+' — от '+min+' до '+max+' '+unit+', шаг '+step+'.</p>');
+   return;
+  }
   obj[key]=+el.value;
  }else return;
  calculate();
@@ -126,6 +131,9 @@ $('editor').onclick=e=>{
 function stop(){
  clearInterval(playing);playing=null;$('animate').innerHTML=icon('play');$('animate').setAttribute('aria-label','Воспроизвести прогноз');
 }
+$('editor').addEventListener('keydown',e=>{
+ if(e.key==='Enter'&&e.target.type==='number')e.target.blur();
+});
 function calculate(){
  stop();action='';probe=null;
  const id=++job;
@@ -152,11 +160,38 @@ $('reset').onclick=()=>{
  dialog('Вернуть исходную модель?','<p>Настройки пласта, сети и скважин вернутся к демонстрационным значениям.</p><button class="primary" id="confirm">Сбросить</button>');
  $('confirm').onclick=()=>{model=example();month=36;selected=0;reference=null;$('modal').close();resetView();calculate()};
 };
+const savedKey='kontur.base.v1';
+function savedModel(){
+ try{
+  const saved=JSON.parse(localStorage.getItem(savedKey));
+  if(!saved||!Array.isArray(saved.wells)||!saved.wells.length||saved.wells.length>12)return null;
+  const valid=(source,template)=>Object.keys(template).every(key=>{
+   if(key==='wells')return true;
+   if(key==='mode')return ['rate','bhp','off'].includes(source.mode);
+   if(key==='id')return Number.isSafeInteger(source.id)&&source.id>0;
+   if(key==='x'||key==='y')return Number.isInteger(source[key])&&source[key]>=0&&source[key]<(key==='x'?NX:NY);
+   const v=source[key],field=fields[key];
+   return Number.isFinite(v)&&v>=field[2]&&v<=field[3]&&(key!=='years'||Number.isInteger(v));
+  });
+  const base=example();
+  if(!valid(saved,base)||!saved.wells.every(w=>valid(w,base.wells[0])))return null;
+  if(new Set(saved.wells.map(w=>w.y*NX+w.x)).size!==saved.wells.length)return null;
+  return saved;
+ }catch{return null}
+}
 $('save').onclick=()=>{
- dialog('Сравнение сценариев','<p>Зафиксируйте текущий расчёт и измените параметры. На графике появится вторая линия. Сценарий хранится до обновления страницы.</p><button id="pin" class="primary">'+(reference?'Обновить базу':'Зафиксировать базу')+'</button>'+(reference?'<button id="restore">Загрузить базу</button><button id="clear">Убрать сравнение</button>':''));
- $('pin').onclick=()=>{reference={model:structuredClone(model),data};$('modal').close();refresh()};
+ const saved=savedModel();
+ dialog('Сравнение сценариев','<p>Зафиксируйте текущий расчёт и измените параметры. На графике появится вторая линия. Базовый сценарий можно загрузить после обновления страницы в этом браузере.</p><button id="pin" class="primary">'+(reference?'Обновить базу':'Зафиксировать базу')+'</button>'+((reference||saved)?'<button id="restore">Загрузить базу</button>':'')+(reference?'<button id="clear">Убрать сравнение</button>':''));
+ $('pin').onclick=()=>{
+  reference={model:structuredClone(model),data};
+  $('modal').close();refresh();
+  try{localStorage.setItem(savedKey,JSON.stringify(model))}
+  catch{dialog('База сохранена до перезагрузки','<p>Браузер запретил постоянное хранение. Сравнение доступно на этой странице.</p>')}
+ };
+ if(reference||saved){
+  $('restore').onclick=()=>{model=structuredClone(reference?.model||saved);selected=0;$('modal').close();calculate()};
+ }
  if(reference){
-  $('restore').onclick=()=>{model=structuredClone(reference.model);selected=0;$('modal').close();calculate()};
   $('clear').onclick=()=>{reference=null;$('modal').close();refresh()};
  }
 };
@@ -205,6 +240,7 @@ function draw(){
  if(!w||!h)return;
  markers=[];cells=[];
  flags('views','view',view);
+ for(const id of ['zoomIn','zoomOut','home'])$(id).style.display=view==='net'?'none':'';
  $('layer').style.visibility=view==='net'?'hidden':'visible';
  $('stamp').textContent=view==='net'?'Единая сеть':'32 × 24 × 1';
  $('hint').textContent=action?(action==='add'?'Выберите ячейку для новой скважины':'Выберите новое положение')+' · Esc для отмены':
@@ -223,8 +259,8 @@ function draw(){
  const ang=flat?0:yaw,cos=Math.cos(ang),sin=Math.sin(ang);
  const elevation=flat?1:Math.sin(tilt),vertical=flat?0:Math.cos(tilt);
  const small=w<560;
- const size=zoom*Math.min((w-(small?54:152))/(NX*Math.abs(cos)+NY*Math.abs(sin)),(h-(small?116:132))/((NX*Math.abs(sin)+NY*Math.abs(cos))*elevation+7.6*vertical));
- const cx=w/2+(small?0:8),cy=h*.53+(flat?0:size*.52);
+ const size=zoom*Math.min((w-(small?54:152))/(NX*Math.abs(cos)+NY*Math.abs(sin)),(h-(small?111:flat?105:82))/((NX*Math.abs(sin)+NY*Math.abs(cos))*elevation+7.6*vertical));
+ const cx=w/2+(small?0:8),cy=h*.52+(flat?0:size*.12);
  function project(x,y,z=0){
   const u=x-NX/2,v=y-NY/2;
   return [cx+size*(u*cos-v*sin),cy+size*((u*sin+v*cos)*elevation-z*vertical)];
@@ -280,9 +316,10 @@ function draw(){
  }).sort((a,b)=>a.y-b.y);
  for(const {x,y,i,well} of sites){
   const active=i===selected,ink=well.mode==='off'?'#657388':'#102744';
-  let ty=y-(flat?23:Math.min(83,Math.max(32,size*4.4)));
+  let ty=y-(flat?23:Math.min(90,Math.max(32,size*4.4)));
   ty=Math.max(18,ty);
   for(const other of markers)if(Math.abs(other.x-x)<59&&Math.abs(other.ty-ty)<24)ty=other.ty-25;
+  if(ty<14)ty=y+20;
   if(active)dot(c,x,y,13,'#1464ff40','#ffffff',1.8);
   dot(c,x,y,6,active?'#135dff':ink,'#fff',2);
   if(!flat){
@@ -301,10 +338,10 @@ function draw(){
  }
 }
 function networkView(c,w,h,cur){
- const left=Math.max(40,w*.13),mid=w*.51,right=w*.79;
+ const left=Math.max(40,w*.13),mid=w*.49,right=w*.77;
  const total=model.wells.length;
  const step=(h-122)/total;
- const y=h*.51;
+ const y=70+step*total/2;
  const max=Math.max(1,...cur.wells.map(a=>a.q));
  const line=(points,q,active)=>{path(c,points,'#ceddec',8);path(c,points,active?'#165ff2':q?'#31a6c5':'#adbaca',q?2+4*Math.min(1,q/max):2)};
  line([[mid,70+step/2],[mid,70+(total-.5)*step]],cur.rate,false);
@@ -319,14 +356,14 @@ function networkView(c,w,h,cur){
  }
  badge(c,'УКПГ',right,y,true);
  label(c,fmt(model.inlet)+' МПа',right,y+25);
- label(c,'Сборный узел',mid+12,y-57,'left','#1e3655',13,true);
+ label(c,'Сборный узел',mid+12,y-57,'left','#1e3655',w<450?11:13,true);
  label(c,fmt(cur.node,2)+' МПа',mid+12,y-36,'left');
  label(c,fmt(cur.v)+' м/с',(mid+right)/2,y+20);
- label(c,fmt(cur.rate,0)+' тыс. м³/сут',right,y+55,'center','#145ee6',13,true);
+ label(c,fmt(cur.rate,0)+' тыс. м³/сут',right,y+55,'center','#145ee6',w<450?11:13,true);
 }
 function hit(x,y){
  const m=markers.slice().reverse().find(a=>Math.abs(y-a.ty)<13&&x>a.x-29&&x<(a.end||a.x+29)||Math.hypot(x-a.x,y-a.y)<11);
- if(m){if(!action)choose(m.i);else $('hint').textContent='Эта ячейка занята. Выберите другую.';return}
+ if(m&&!action){choose(m.i);return}
  const cell=cells.slice().reverse().find(({points})=>{
   let inside=false;
   for(let i=0,j=3;i<4;j=i++){
@@ -345,7 +382,7 @@ function hit(x,y){
  }else Object.assign(model.wells[selected],{x:i,y:j});
  calculate();
 }
-function resetView(){yaw=.53;tilt=.56;zoom=1;probe=null;draw()}
+function resetView(){yaw=.53;tilt=.47;zoom=1;probe=null;draw()}
 $('home').onclick=resetView;
 function scale(by){zoom=Math.max(.6,Math.min(2.4,zoom*by));draw()}
 $('zoomIn').onclick=()=>scale(1.15);$('zoomOut').onclick=()=>scale(1/1.15);
