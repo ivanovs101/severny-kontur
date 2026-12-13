@@ -45,7 +45,7 @@ function adapt(){
  fields.mu=info.liquid?['Вязкость','мПа·с',.3,25,.01]:['Вязкость','мПа·с',.01,.05,.001];
  fields.perm[3]=info.liquid?80:25;
  const types={rate:'Дебит '+info.phase+', '+rateUnit(),avg:'Давление, МПа',cum:'Добыча, '+cumUnit(),recovery:'Извлечение, %',v:'Скорость, м/с',
-  node:'Давление в узле, МПа',well:'Дебит скважины, '+rateUnit(),bhp:'На забое, МПа',head:'Начало шлейфа, МПа',wellCum:'Добыча скважины, '+cumUnit()};
+  node:'Давление в узле, МПа',well:'Дебит скважины, '+rateUnit(),bhp:'На забое, МПа',head:'Давление в линии, МПа',wellCum:'Добыча скважины, '+cumUnit()};
  if(model.fluid==='rich')Object.assign(types,{cond:'Конденсат, т/сут',condCum:'Конденсат, тыс. т'});
  const key=$('series').value;
  $('series').replaceChildren(...Object.entries(types).map(([v,name])=>new Option(name,v)));
@@ -122,6 +122,7 @@ function setMode(mode){
 }
 function choose(i){
  selected=i;
+ if(view==='cut')$('rowCut').value=model.wells[selected].y+1;
  if(tab!=='pipes')tab='wells';
  action='';probe=null;refresh();
 }
@@ -145,6 +146,7 @@ $('sections').onclick=e=>{
 $('views').onclick=e=>{
  const b=e.target.closest('button');if(!b||!data)return;
  view=b.dataset.view;
+ if(view==='cut')$('rowCut').value=model.wells[selected].y+1;
  if(view==='net')tab='pipes';
  else if(tab==='pipes')tab='wells';
  probe=null;action='';refresh();
@@ -383,12 +385,12 @@ function backdrop(c,w,h){
 function section(c,w,h,scale){
  const j=+$('rowCut').value-1;
  $('rowNumber').textContent=j+1;
- const left=w<550?62:105,right=w-52,step=(right-left)/NX;
+ const left=w<550?62:105,right=w-(w<550?49:78),step=(right-left)/NX;
  const high=Math.min(...data.depth)-18,low=Math.max(...data.depth.map((v,i)=>v+data.thickness[i]))+14;
  const y=v=>80+(v-high)/(low-high)*(h-183);
  for(let d=Math.ceil(high/30)*30;d<=low;d+=30){
   path(c,[[left,y(d)],[right,y(d)]],'#accdfa26');
-  label(c,d+' м',right-2,y(d)-7,'right','#bccee0',11);
+  label(c,d+' м',left+2,y(d)-7,'left','#bccee0',11);
  }
  const top=[],bottom=[];
  for(let i=0;i<NX;i++){
@@ -503,18 +505,21 @@ function renderField(c,w,h,scale,cur){
  if($('vectors').checked){
   for(let j=1;j<NY-1;j+=2)for(let i=1;i<NX-1;i+=2){
    const id=j*NX+i;
-   const dx=cur.p[id-1]-cur.p[id+1],dy=(cur.p[id-NX]-cur.p[id+NX])*model.anis;
+   const potential=p=>fluidInfo().liquid?p:p*p;
+   const cellFlux=n=>2*data.kh[id]*data.kh[n]/(data.kh[id]+data.kh[n])*(potential(cur.p[id])-potential(cur.p[n]));
+   const dx=cellFlux(id+1)*(i===15?model.seal:1)-cellFlux(id-1)*(i===16?model.seal:1);
+   const dy=(cellFlux(id+NX)-cellFlux(id-NX))*model.anis;
    const length=Math.hypot(dx,dy);if(length<.00001)continue;
    const [x,y]=top(i+.5,j+.5),end=top(i+.5+dx/length,j+.5+dy/length);
    c.save();c.translate(x,y);c.rotate(Math.atan2(end[1]-y,end[0]-x));
    path(c,[[-5,0],[5,0],[2,-3],[5,0],[2,3]],'#0c2a43',1.4);c.restore();
   }
  }
- if(!small){
+ if(!small&&!flat){
   const near=cos>0?NY:0;
   for(let i=0;i<=NX;i+=8){
    const [x,y]=project(i,near,zAt(i,near)-thickness(i,near));
-   if(y<h-43)label(c,fmt(i*DX/1000,2),x,y+13,'center','#a0bacd',11);
+   if(y<h-43)label(c,fmt(i*DX/1000,2)+' км',x,y+13,'center','#a0bacd',11);
   }
   const x=w-60,y=h-63;
   c.save();c.translate(x,y);c.rotate(a);
@@ -544,7 +549,8 @@ function draw(){
  $('slice').hidden=!cut;$('layer').style.visibility=net?'hidden':'visible';
  for(const id of ['zoomIn','zoomOut','home'])$(id).style.display=net||cut?'none':'';
  $('options').style.display=net?'none':'';
- if(net)$('layers').hidden=true;
+ if(net){$('layers').hidden=true;$('options').classList.remove('active')}
+ for(const id of ['vectors','relief','lines'])$(id).parentElement.hidden=cut||(id==='relief'&&view==='2d');
  $('stamp').textContent=net?'Единая сеть':cut?'4,48 км':'32 × 24 × 1  /  4,48 × 3,36 км';
  $('hint').textContent=action?(action==='add'?'Выберите ячейку для новой скважины':'Выберите новое положение')+' · Esc для отмены':
  net?'Выберите шлейф или скважину':cut?'Разрез вдоль I · Глубина от поверхности':view==='3d'?'Тяните для вращения · Выберите ячейку':'Выберите ячейку или скважину';

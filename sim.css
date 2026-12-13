@@ -78,3 +78,6 @@ aside{padding:16px 18px}.fluidbox{display:flex;flex-direction:column;gap:7px;mar
 @media(min-width:851px) and (max-width:1120px){.project{display:none}.time-head{gap:7px}}
 @media(max-width:850px){main{height:auto}.project{display:none}.brand{font-size:15px}.actions{gap:4px}header{flex-wrap:wrap;height:auto;padding-block:9px}.actions button{font-size:12px;padding:6px}}
 @media(max-width:600px){.actions{width:100%}.actions button{gap:3px;padding-inline:5px}.actions svg{width:14px}.top-tools{left:8px;right:8px}#layer{font-size:12px;width:42%}#views button{min-width:30px;font-size:12px;padding-inline:6px}.work{grid-template-rows:auto 390px 185px}#layers{right:47px}#probe{bottom:20px}.scene-footer{left:10px}.view-tools{right:7px;top:50%;bottom:auto;transform:translateY(-50%)}#legend{left:7px;top:50%;bottom:auto;transform:translateY(-50%)}#metrics{padding:9px 0}.metric b{font-size:19px}}
+
+#layers label[hidden]{display:none}
+@media(max-width:440px){.actions button{font-size:11px}.actions #export svg,.actions #save svg,.actions #results svg{display:none}#views button{padding-inline:4px}#layer{max-width:39%}.time-head strong{min-width:72px}#series{max-width:calc(100% - 130px)}}
